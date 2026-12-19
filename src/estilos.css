@@ -958,3 +958,37 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .titulo-hoja { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .titulo-hoja h3 { margin: 0; }
 .titulo-hoja .chip { flex: none; font-size: 0.8rem; padding: 6px 12px; }
+
+/* Cuánto vengo gastando en el mes en curso (Fede, 19/12). */
+.linea-gastado {
+  display: inline-block; margin: 4px 0 2px; padding: 3px 10px; border-radius: 99px;
+  background: rgb(0 0 0 / 0.18); font-weight: 800; font-size: 0.88rem;
+}
+/* Mirando otro mes (Fede, 19/12): el encabezado queda pegado arriba, resaltado, con el botón
+   para volver al mes en curso. */
+.navegador-mes { flex-wrap: wrap; }
+.otro-mes .navegador-mes {
+  position: sticky; top: 0; z-index: 6; padding: 8px 10px; margin: -8px -10px 0;
+  background: color-mix(in srgb, var(--banana) 55%, var(--fondo)); color: #2b1d10;
+  border-radius: 0 0 22px 22px; box-shadow: 0 4px 0 #e0b520;
+}
+.otro-mes .navegador-mes h2 { flex: 1; }
+.volver-hoy {
+  flex-basis: 100%; font: inherit; font-weight: 800; font-size: 0.9rem; cursor: pointer;
+  border: 2px solid #2b1d10; background: var(--tarjeta); color: var(--texto);
+  border-radius: 99px; padding: 6px 12px; box-shadow: 0 3px 0 #2b1d10;
+}
+.volver-hoy:active { transform: translateY(3px); box-shadow: none; }
+/* En qué mes cae el gasto nuevo, arriba de la hoja. */
+.mes-del-gasto {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;
+  padding: 8px 12px; border-radius: 16px; font-weight: 800; font-size: 0.9rem;
+  background: color-mix(in srgb, var(--selva) 14%, var(--tarjeta)); border: 2px solid color-mix(in srgb, var(--selva) 40%, transparent);
+}
+.mes-del-gasto.otro {
+  background: color-mix(in srgb, var(--banana) 45%, var(--tarjeta)); border-color: #e0b520;
+  animation: latido-mes 0.6s ease-out 2;
+}
+.mes-del-gasto .chip { flex: none; }
+@keyframes latido-mes { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .mes-del-gasto.otro { animation: none; } }

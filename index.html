@@ -71,6 +71,7 @@
           <button class="flecha" id="mes-anterior" aria-label="Mes anterior" data-t-aria>‹</button>
           <h2 id="titulo-mes">—</h2>
           <button class="flecha" id="mes-siguiente" aria-label="Mes siguiente" data-t-aria>›</button>
+          <button class="volver-hoy" id="volver-hoy" type="button" hidden></button>
         </nav>
 
         <section class="tarjeta-balance" id="tarjeta-balance">
@@ -79,6 +80,7 @@
             <p class="etiqueta" id="etiqueta-balance">Balance del mes</p>
             <p class="monto-grande" id="balance">0</p>
             <p class="linea-acumulado" id="linea-acumulado"></p>
+            <p class="linea-gastado" id="linea-gastado" hidden></p>
             <p class="frase" id="frase"></p>
             <button class="boton-ahorrar" id="ahorrar-mes" type="button" hidden data-t>Ahorrar 🍌</button>
           </div>
@@ -119,6 +121,10 @@
     <dialog autofocus class="hoja" id="hoja-gasto">
       <form method="dialog" id="form-gasto">
         <h3 id="titulo-hoja-gasto">Nuevo gasto</h3>
+        <div class="mes-del-gasto" id="mes-del-gasto" hidden>
+          <span id="mes-del-gasto-texto"></span>
+          <button type="button" class="chip chico" id="mes-del-gasto-cambiar" hidden></button>
+        </div>
         <label class="campo nombre-campo"><span data-t>¿Qué es?</span><input name="nombre" maxlength="80" required placeholder="Alquiler, súper, cuota…" data-t-ph autocomplete="off" /></label>
         <label class="campo"><span id="etiqueta-monto-gasto">Monto</span><input name="monto" inputmode="decimal" placeholder="0" required autocomplete="off" /></label>
         <div class="emojis" id="emojis" aria-label="Ícono" data-t-aria></div>

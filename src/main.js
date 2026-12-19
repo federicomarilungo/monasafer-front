@@ -13,6 +13,7 @@ import { aplicarIdioma, cambiarIdioma, idiomaActual, IDIOMAS, locale, t } from '
 import { cambiarTema, TEMAS, temaActual } from './tema.js';
 import { abrirAhorrar, abrirCajon, cargarCajon, cargarCartera, iniciarCajon, resumenCajon, sugerenciaCajon } from './cajon.js';
 import { abrirComentarios, iniciarComentarios } from './comentarios.js';
+import { gastadoDelMes } from './gastado.js';
 import { convertirHoy } from './cajon.js';
 import {
   abrirCuenta,
@@ -710,6 +711,7 @@ function pintar(direccion = 0) {
   const d = estado.datos;
   const r = resumenDelMes(d, hoy, estado.mesVisto);
   $('titulo-mes').textContent = estado.mesVisto === mesActual ? `${nombreMes(estado.mesVisto)} · ${t('hoy')}` : nombreMes(estado.mesVisto);
+  pintarOtroMes();
   // Para atrás solo si hay algo que ver: algún gasto que empezó antes de este mes.
   $('mes-anterior').disabled = estado.mesVisto === mesActual && !d.gastos.some((g) => g.mesInicio < mesActual);
 
@@ -732,6 +734,9 @@ function pintar(direccion = 0) {
   estado.balanceMostrado = grande;
   $('linea-acumulado').textContent = esActual ? '' : t('Acumulado: {monto}', { monto: plata(r.balance) });
   $('ahorrar-mes').hidden = !esActual || r.balance <= 0;
+  // Cuánto vengo gastando (Fede, 19/12): siempre a la vista en el mes en curso.
+  $('linea-gastado').hidden = !esActual;
+  if (esActual) $('linea-gastado').textContent = t('🧾 Llevás gastado {monto} este mes', { monto: plata(gastadoDelMes(r.gastos)) });
 
   // Mismo mes que antes: los números cuentan desde el valor anterior (se nota el impacto).
   const previo = estado.resumenMostrado?.mes === r.mes ? estado.resumenMostrado : r;
@@ -877,6 +882,32 @@ function moverMes(n) {
   pintar(n);
 }
 
+/**
+ * Mirando otro mes (Fede, 19/12): el encabezado del mes queda pegado arriba, resaltado y con
+ * un botón para volver al mes en curso, así nunca se pierde de vista en qué mes estás.
+ */
+const mesEnFrase = (mes) => (idiomaActual() === 'es' ? nombreMes(mes).toLowerCase() : nombreMes(mes));
+const soloMes = (mes) => mesEnFrase(mes).split(' ')[0];
+
+function pintarOtroMes() {
+  const otro = estado.mesVisto !== mesActual;
+  $('pantalla-app').classList.toggle('otro-mes', otro);
+  $('volver-hoy').hidden = !otro;
+  if (otro) $('volver-hoy').textContent = t('↩ Volver a {mes} (mes en curso)', { mes: soloMes(mesActual) });
+}
+
+function volverAlMesActual() {
+  if (estado.mesVisto === mesActual) return;
+  const dir = estado.mesVisto > mesActual ? -1 : 1;
+  estado.mesVisto = mesActual;
+  pintar(dir);
+}
+$('volver-hoy').addEventListener('click', () => {
+  sonar('pasar');
+  volverAlMesActual();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
 /** Lo gastado en un mes pasado: del back en la cuenta real, del motor en la demo. */
 async function mesPasado(mes) {
   if (estado.modo === 'real') return api('GET', `/historial?mes=${mes}`);
@@ -892,7 +923,9 @@ async function pintarPasado(direccion) {
   const mes = estado.mesVisto;
   $('pantalla-app').classList.add('viendo-pasado');
   $('titulo-mes').textContent = nombreMes(mes);
+  pintarOtroMes();
   $('etiqueta-balance').textContent = t('Gastaste');
+  $('linea-gastado').hidden = true;
   $('linea-acumulado').textContent = '';
   $('ahorrar-mes').hidden = true;
   $('aviso-cobro').hidden = true;
@@ -1072,6 +1105,7 @@ function pintarForma() {
   // Gasté (Fede, 21/11): solo qué es y el monto; el ícono se adivina por el nombre.
   $('emojis').hidden = editandoTarjeta || forma.pague;
   $('resumen-gasto').hidden = forma.pague;
+  pintarMesDelGasto();
   $('campo-sale').hidden = !forma.pague || !opcionesSale().length;
   if (forma.pague) pintarSale();
   const varios = forma.duracion === 'hasta';
@@ -1115,6 +1149,30 @@ function pintarForma() {
   if (editandoTarjeta) texto = t('Una tarjeta de todos los meses: le anotás compras y pagás el total.');
   $('resumen-gasto').textContent = texto;
 }
+
+/**
+ * En qué mes cae el gasto nuevo, arriba de todo (Fede, 19/12): la gente no se daba cuenta y lo
+ * cargaba en otro mes. Fuera del mes en curso se resalta y se puede pasar a este mes.
+ * No va en Gasté (siempre es hoy), en una compra con tarjeta (elige el resumen) ni al editar.
+ */
+function pintarMesDelGasto() {
+  const caja = $('mes-del-gasto');
+  caja.hidden = !!gastoEditado || forma.pague || forma.enTarjeta;
+  if (caja.hidden) return;
+  const inicio = mesInicioDelForm();
+  const otro = inicio !== mesActual;
+  caja.classList.toggle('otro', otro);
+  $('mes-del-gasto-texto').textContent = otro
+    ? t('⚠️ Lo cargás en {mes}, no en el mes en curso', { mes: mesEnFrase(inicio) })
+    : t('📅 Lo cargás en {mes} (mes en curso)', { mes: mesEnFrase(inicio) });
+  $('mes-del-gasto-cambiar').hidden = !otro;
+  if (otro) $('mes-del-gasto-cambiar').textContent = t('Pasarlo a {mes}', { mes: soloMes(mesActual) });
+}
+$('mes-del-gasto-cambiar').addEventListener('click', () => {
+  sonar('toque');
+  volverAlMesActual();
+  pintarForma();
+});
 
 document.querySelectorAll('[data-duracion]').forEach((b) =>
   b.addEventListener('click', () => {
