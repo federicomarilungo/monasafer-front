@@ -269,11 +269,6 @@ body {
   font-family: 'Baloo 2', sans-serif; font-weight: 800; padding: 2px 10px; border-radius: 99px; box-shadow: 0 3px 0 #e0b520;
 }
 #valor-saldo, #valor-gastar { display: inline-block; }
-.sugerencias { display: grid; gap: 10px; }
-.sugerencia {
-  background: var(--tarjeta); border: 2px dashed var(--banana); border-radius: 18px; padding: 12px; display: grid; gap: 10px;
-  font-weight: 600; animation: subir 0.3s ease-out;
-}
 
 /* ---- Hoja de gasto: duración y reserva ---- */
 .grupo { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
@@ -604,7 +599,7 @@ html, body { overflow-x: clip; }
 /* ---- Responsive en tablet y PC (C8) ----
    En celular .columna no existe (display: contents) y todo queda como siempre. En una
    tablet la columna se ensancha un poco; en PC la home va en dos columnas: el mes con Mona
-   a la izquierda (queda fija al bajar) y las sugerencias y los gastos a la derecha. */
+   a la izquierda (queda fija al bajar) y los gastos a la derecha. */
 .columna { display: contents; }
 .columna > * { min-width: 0; }
 
@@ -693,7 +688,6 @@ html, body { overflow-x: clip; }
   .boton-chat { right: calc(max(24px, calc(50% - 588px)) + 80px); }
   /* Con tanto ancho los gastos van en dos columnas */
   .gastos { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-  .sugerencias { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
 }
 
 /* Pantallas grandes (1600 px o más): todo un poco más grande, para que no quede chiquito en el medio */
@@ -836,8 +830,8 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .pasar-cuenta { margin: 8px 0; }
 .pasar-cuenta summary { font-weight: 800; cursor: pointer; padding: 6px 0; color: var(--selva); }
 
-/* Mes pasado (solo para mirar): sin saldo, ingreso ni sugerencias. */
-.viendo-pasado #resumen, .viendo-pasado #aviso-cobro, .viendo-pasado #sugerencias { display: none; }
+/* Mes pasado (solo para mirar): sin saldo ni ingreso. */
+.viendo-pasado #resumen, .viendo-pasado #aviso-cobro { display: none; }
 .gasto.solo-lectura { cursor: default; }
 
 /* ---- Grupos de gastos (la Visa, Fede 2/11) ---- */

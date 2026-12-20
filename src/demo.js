@@ -22,7 +22,7 @@ export function datosDemo(hoy = new Date()) {
     estados: [{ gastoId: 'alq', mes, pagado: true }],
     usos: [
       { gastoId: 'sup', mes, monto: USD(120) },
-      // El mes pasado el súper se pasó: dispara la sugerencia de subir la reserva (M2).
+      // El mes pasado el súper se pasó de lo reservado.
       { gastoId: 'sup', mes: sumarMeses(mes, -1), monto: USD(412) },
     ],
   };

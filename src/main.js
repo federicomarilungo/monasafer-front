@@ -11,7 +11,7 @@ import { iniciarOnboarding } from './onboarding.js';
 import { MESES_NORMAL, MESES_PREMIUM, montarMetricas } from './metricas.js';
 import { aplicarIdioma, cambiarIdioma, idiomaActual, IDIOMAS, locale, t } from './i18n.js';
 import { cambiarTema, TEMAS, temaActual } from './tema.js';
-import { abrirAhorrar, abrirCajon, cargarCajon, cargarCartera, iniciarCajon, resumenCajon, sugerenciaCajon } from './cajon.js';
+import { abrirAhorrar, abrirCajon, cargarCajon, cargarCartera, iniciarCajon, resumenCajon } from './cajon.js';
 import { abrirComentarios, iniciarComentarios } from './comentarios.js';
 import { gastadoDelMes } from './gastado.js';
 import { convertirHoy } from './cajon.js';
@@ -752,7 +752,6 @@ function pintar(direccion = 0) {
   if (previo.inicio !== r.inicio) golpe($('valor-saldo'));
   if (previo.totalPendiente !== r.totalPendiente) golpe($('valor-gastar'));
   estado.resumenMostrado = { mes: r.mes, inicio: r.inicio, totalPendiente: r.totalPendiente };
-  pintarSugerencias(esActual);
 
   const ingreso = d.perfil.ingresoMensual;
   const cobrar = esActual && ingreso && d.perfil.ingresoCobradoMes !== mesActual && hoy.getDate() >= ingreso.diaCobro;
@@ -807,63 +806,6 @@ $('aviso-cobro').addEventListener('click', () => {
   sonar('fanfarria');
   acciones.cobrar().then(saltoMono).catch(avisar);
 });
-
-// M2: si una reserva se pasó el mes anterior, sugerir subirla.
-const CLAVE_DESCARTES = 'monasafer.sugerencias-descartadas';
-function descartadas() {
-  try {
-    return JSON.parse(localStorage.getItem(CLAVE_DESCARTES) || '[]');
-  } catch {
-    return [];
-  }
-}
-function descartar(clave) {
-  try {
-    localStorage.setItem(CLAVE_DESCARTES, JSON.stringify([...descartadas(), clave].slice(-50)));
-  } catch {
-    /* sin storage: vuelve a aparecer al recargar */
-  }
-}
-
-function pintarSugerencias(esActual) {
-  const caja = $('sugerencias');
-  caja.replaceChildren();
-  if (!esActual) return;
-  const anterior = sumarMeses(mesActual, -1);
-  const ya = descartadas();
-  const cajon = sugerenciaCajon(partirBalance(estado.datos, resumenDelMes(estado.datos, hoy, mesActual), estado.datos.ahorros ?? []).acumulado, ya, descartar);
-  if (cajon) caja.append(cajon);
-  for (const g of estado.datos.gastos) {
-    if (g.tipo !== 'reserva' || !g.recurrente) continue;
-    const usado = estado.datos.usos.filter((u) => u.gastoId === g.id && u.mes === anterior).reduce((s, u) => s + u.monto, 0);
-    const clave = `${g.id}:${anterior}`;
-    if (usado <= g.monto || ya.includes(clave)) continue;
-    // Redondeado para arriba a 10 unidades: si gastaste 263, sugerimos 270.
-    const nuevo = Math.ceil(usado / 1000) * 1000;
-    const tarjeta = document.createElement('div');
-    tarjeta.className = 'sugerencia';
-    tarjeta.innerHTML = `<p>${t('🐒 En {mes} usaste <b>{usado}</b> en {emoji} <b></b> y habías reservado {reservado}. ¿La subimos a <b>{nuevo}</b>?', {
-      mes: nombreMes(anterior).split(' ')[0].toLowerCase(),
-      usado: plata(usado),
-      emoji: g.emoji || '',
-      reservado: plata(g.monto),
-      nuevo: plata(nuevo),
-    })}</p>
-      <div class="acciones"><button class="boton" data-no>${t('Así está bien')}</button><button class="boton principal" data-si>${t('Subir')}</button></div>`;
-    tarjeta.querySelectorAll('b')[1].textContent = g.nombre;
-    tarjeta.querySelector('[data-no]').addEventListener('click', () => {
-      descartar(clave);
-      sonar('toque');
-      tarjeta.remove();
-    });
-    tarjeta.querySelector('[data-si]').addEventListener('click', () => {
-      descartar(clave);
-      sonar('pop');
-      acciones.guardarGasto(g.id, { monto: nuevo }).catch(avisar);
-    });
-    caja.append(tarjeta);
-  }
-}
 
 // Meses anteriores (Fede, 2/11): hasta 3 atrás para todos, sin tope con Premium.
 const MESES_ATRAS_GRATIS = 3;
@@ -929,7 +871,6 @@ async function pintarPasado(direccion) {
   $('linea-acumulado').textContent = '';
   $('ahorrar-mes').hidden = true;
   $('aviso-cobro').hidden = true;
-  $('sugerencias').replaceChildren();
   $('mono').innerHTML = svgMono('feliz', esPremium());
   $('tarjeta-balance').dataset.animo = 'feliz';
   let h = estado.pasados[mes];

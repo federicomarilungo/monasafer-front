@@ -57,9 +57,6 @@ export const EN = {
   de: 'of',
   'Desmarcar pagado': 'Mark as unpaid',
   'Marcar pagado': 'Mark as paid',
-  '🐒 En {mes} usaste <b>{usado}</b> en {emoji} <b></b> y habías reservado {reservado}. ¿La subimos a <b>{nuevo}</b>?':
-    '🐒 In {mes} you spent <b>{usado}</b> on {emoji} <b></b> and had budgeted {reservado}. Shall we raise it to <b>{nuevo}</b>?',
-  'Así está bien': "It's fine",
   Subir: 'Raise it',
 
   // Hoja de gasto
@@ -494,7 +491,6 @@ export const EN = {
   'Subí o bajá cada bolsillo.': 'Move each pocket up or down.',
   '📈 Inversión': '📈 Investment',
   'Ahorrar 🍌': 'Save 🍌',
-  'Al cajón 🍌': 'To the drawer 🍌',
   'Así después ves cómo fueron cambiando tus ahorros.': 'So later you can see how your savings changed.',
   Atrás: 'Back',
   'Crear categoría': 'New category',
@@ -561,7 +557,6 @@ export const EN = {
   '🍌 Cajón de bananas': '🍌 Banana drawer',
   '🍌 Repartir lo sin asignar': '🍌 Split up the unassigned',
   '🍌 ¿Cuánto guardás?': '🍌 How much are you saving?',
-  '🐒 De los meses anteriores te sobraron <b>{monto}</b>. ¿Los guardamos en el cajón de bananas?': '🐒 You have <b>{monto}</b> left from previous months. Shall we put it in the banana drawer?',
   '🗑️ Borrar bolsillo': '🗑️ Delete pocket',
   Acciones: 'Stocks',
   Aguinaldo: 'Bonus',

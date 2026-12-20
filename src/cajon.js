@@ -406,26 +406,6 @@ function pintarResumen() {
   el.textContent = llenos.length ? llenos.map((b) => `${b.emoji} ${cantidadTexto(b.cantidad, b)}`).join(' · ') : t('Vacío por ahora. Lo que sobra va acá.');
 }
 
-/** M5 del cajón: al arrancar el mes, Mona propone guardar lo que sobró de antes. */
-export function sugerenciaCajon(acumulado, descartadas, descartar) {
-  // Nunca más que el balance: si este mes da negativo, lo de antes ya se usa para cubrirlo.
-  acumulado = Math.min(acumulado, ctx.partido().total);
-  const clave = `cajon:${ctx.mesActual}`;
-  const yaAhorro = (ctx.estado.datos.ahorros ?? []).some((a) => a.mes === ctx.mesActual);
-  if (acumulado <= 0 || yaAhorro || descartadas.includes(clave)) return null;
-  const tarjeta = document.createElement('div');
-  tarjeta.className = 'sugerencia';
-  tarjeta.innerHTML = `<p>${t('🐒 De los meses anteriores te sobraron <b>{monto}</b>. ¿Los guardamos en el cajón de bananas?', { monto: plata(acumulado) })}</p>
-    <div class="acciones"><button type="button" class="boton" data-no>${t('Ahora no')}</button><button type="button" class="boton principal" data-si>${t('Al cajón 🍌')}</button></div>`;
-  tarjeta.querySelector('[data-no]').addEventListener('click', () => {
-    descartar(clave);
-    sonar('toque');
-    tarjeta.remove();
-  });
-  tarjeta.querySelector('[data-si]').addEventListener('click', () => abrirAhorrar(acumulado));
-  return tarjeta;
-}
-
 // ---------- Pasos (una hoja que se redibuja) ----------
 
 let flujo = null;
