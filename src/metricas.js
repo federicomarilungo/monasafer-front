@@ -498,7 +498,9 @@ export function montarMetricas(
 
   const ahorrosHtml = () => {
     const delActual = futuros[0];
-    const meta = premium ? (futuros.find((m) => m.mes.endsWith('-12')) ?? futuros[futuros.length - 1]) : futuros[futuros.length - 1];
+    // La meta es el último mes proyectado: 12 meses adelante con premium, 3 sin (Fede 24/12: en
+    // diciembre "a fin de año" daba el mes actual).
+    const meta = futuros[futuros.length - 1];
     const tasa = ingreso ? Math.round(((ingreso - delActual.total) / ingreso) * 100) : null;
     const delMes = partirBalance(datos, delActual.resumen, datos.ahorros ?? []).delMes;
     const mesesHastaHoy = hastaHoy.map((m) => m.mes);
