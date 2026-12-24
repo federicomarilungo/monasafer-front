@@ -1248,10 +1248,13 @@ $('boton-nuevo').addEventListener('click', () => {
   }
   $('hoja-nuevo').showModal();
 });
-$('nuevo-pague').addEventListener('click', () => {
+const nuevoPague = () => {
   $('hoja-nuevo').close();
   abrirPague();
-});
+};
+$('nuevo-pague').addEventListener('click', nuevoPague);
+// Confirmar (Fede, 24/12): sigue con Gasté, que es el que viene marcado.
+$('nuevo-confirmar').addEventListener('click', nuevoPague);
 $('nuevo-futuro').addEventListener('click', () => {
   $('hoja-nuevo').close();
   sonar('pop');
