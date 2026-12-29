@@ -375,6 +375,7 @@
       <form method="dialog" id="form-ingreso">
         <h3 data-t>¿Te entró plata? 🍌</h3>
         <button type="button" class="boton cobro-sueldo" id="boton-cobrar-sueldo" hidden></button>
+        <button type="button" class="boton enlace chico" id="boton-ingreso-este-mes"></button>
         <div class="destinos" id="destinos-ingreso"></div>
         <label class="campo monto-campo"><span id="etiqueta-monto-ingreso">¿Cuánto te entró?</span><input name="monto" inputmode="decimal" placeholder="0" autocomplete="off" /></label>
         <label class="campo"><span data-t>¿De dónde?</span><input name="detalle" maxlength="120" placeholder="Changa, reintegro, regalo…" data-t-ph autocomplete="off" /></label>
@@ -384,6 +385,22 @@
         <div class="acciones">
           <button type="button" class="boton" id="boton-corregir-plata" data-t>Corregir saldo o sueldo</button>
           <button type="submit" class="boton principal" data-t>Sumar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Hoja: el ingreso de un mes puntual (Fede, 29/12) -->
+    <dialog autofocus class="hoja" id="hoja-ingreso-mes">
+      <form method="dialog" id="form-ingreso-mes">
+        <h3 id="titulo-ingreso-mes"></h3>
+        <label class="campo monto-campo"><span data-t>¿Cuánto vas a cobrar?</span><input name="monto" inputmode="decimal" placeholder="0" autocomplete="off" /></label>
+        <p class="ayuda" id="ayuda-ingreso-mes"></p>
+        <button type="button" class="boton" id="boton-ingreso-ya-cobrado" data-t>✅ Ya lo cobré</button>
+        <button type="button" class="boton enlace chico" id="boton-ingreso-de-siempre" hidden></button>
+        <p class="error" id="error-ingreso-mes" hidden></p>
+        <div class="acciones">
+          <button type="button" class="boton" data-cerrar data-t>Cancelar</button>
+          <button type="submit" class="boton principal" data-t>Guardar</button>
         </div>
       </form>
     </dialog>

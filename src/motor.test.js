@@ -29,6 +29,13 @@ test('mismos números que el motor del back', () => {
   assert.equal(oct.balance, USD(750));
   assert.equal(nov.balance, USD(890));
   assert.equal(dic.balance, USD(1090));
+  // Ingreso distinto en un mes (Fede, 29/12): noviembre en 0 → 90 y 290, igual que el back.
+  const conIngreso = { ...datos, perfil: { ...datos.perfil, ingresoMeses: [{ mes: '2026-11', monto: 0 }] } };
+  const [, nov0, dic0] = proyectar(conIngreso, hoy, '2026-12');
+  assert.equal(nov0.ingreso, 0);
+  assert.equal(nov0.balance, USD(90));
+  assert.equal(dic0.ingreso, USD(800));
+  assert.equal(dic0.balance, USD(290));
 });
 
 test('historial: mismos números que el motor del back', () => {

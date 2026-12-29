@@ -87,14 +87,23 @@ function lineas(datos, mes, hoy) {
     });
 }
 
+/**
+ * Lo que falta cobrar de un mes (Fede, 29/12, los ingresos como los gastos): el propio de ese
+ * mes si se cambió, si no el de siempre. Cobrado queda en 0 hasta que se cargue otro.
+ */
+export function ingresoDelMes(perfil, mes) {
+  const propio = perfil.ingresoMeses?.find((i) => i.mes === mes);
+  if (propio) return propio.monto;
+  if (perfil.ingresoCobradoMes === mes) return 0;
+  return perfil.ingresoMensual?.monto ?? 0;
+}
+
 export function proyectar(datos, hoy, hasta) {
   const actual = mesDe(hoy);
-  const ingresoMensual = datos.perfil.ingresoMensual?.monto ?? 0;
   const resumenes = [];
   let inicio = datos.perfil.saldo;
   for (let mes = actual; mes <= hasta; mes = sumarMeses(mes, 1)) {
-    const yaCobrado = mes === actual && datos.perfil.ingresoCobradoMes === actual;
-    const ingreso = yaCobrado ? 0 : ingresoMensual;
+    const ingreso = ingresoDelMes(datos.perfil, mes);
     const gastos = lineas(datos, mes, hoy);
     const totalPendiente = gastos.reduce((s, l) => s + l.pendiente, 0);
     const balance = inicio + ingreso - totalPendiente;
@@ -158,7 +167,8 @@ function lineaHistorial(datos, g, mes) {
  * ahorrado "del mes") y el acumulado que viene de antes. Igual que motor/ahorro.ts del back.
  */
 export function partirBalance(datos, r, ahorros = []) {
-  const ingreso = datos.perfil.ingresoMensual?.monto ?? 0;
+  // El sueldo ya cobrado cuenta entero como del mes (ya está en el saldo).
+  const ingreso = datos.perfil.ingresoCobradoMes === r.mes ? (datos.perfil.ingresoMensual?.monto ?? 0) : ingresoDelMes(datos.perfil, r.mes);
   const gastos = r.gastos.reduce((s, l) => s + (l.tipo === 'reserva' ? Math.max(l.monto, l.usado ?? 0) : l.monto), 0);
   // Un ingreso extra del mes (ya sumado al saldo) cuenta como del mes.
   const extras = (datos.ingresosExtra ?? []).filter((i) => i.mes === r.mes).reduce((s, i) => s + i.monto, 0);

@@ -194,9 +194,11 @@ export const leerUltima = () => {
  * secciones `[{titulo, items: [{emoji, nombre, detalle, ...}]}]` (reservas, grupos, tarjetas).
  * Con extras siempre pregunta, y si se elige uno devuelve `{destino: item}`.
  */
-export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, sinCuentas = false } = {}) {
+// `entra` (Fede, 29/12): la plata entra en vez de salir (cobrar el sueldo); se pregunta siempre,
+// aunque haya una sola cuenta, para poder decir que no se sume a ninguna.
+export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, sinCuentas = false, entra = false } = {}) {
   extras = extras.filter((x) => x.items.length);
-  if (!hayCuentas() && !extras.length) return { cuentaId: null, cantidad: null };
+  if (!hayCuentas() && !extras.length && !entra) return { cuentaId: null, cantidad: null };
   const opciones = [
     { id: null, emoji: '🏦', nombre: nombrePrincipal(), moneda: moneda(), saldo: saldoPrincipal(), cantidad: monto },
     ...(await Promise.all(
@@ -211,7 +213,7 @@ export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, s
   if (sinCuentas) marcada = null;
   const hoja = $('hoja-origen');
   $('titulo-origen').textContent = titulo;
-  $('ayuda-origen').textContent = ayuda ?? t('¿De qué cuenta sale la plata?');
+  $('ayuda-origen').textContent = ayuda ?? (entra ? t('¿A qué cuenta entra la plata?') : t('¿De qué cuenta sale la plata?'));
   return new Promise((listo) => {
     let elegida = null;
     const confirmar = $('boton-confirmar-origen');
@@ -229,10 +231,12 @@ export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, s
       resumen.textContent = !marcada
         ? ''
         : marcada === ninguna
-          ? t('No se descuenta de ninguna cuenta')
+          ? entra
+            ? t('No se suma a ninguna cuenta')
+            : t('No se descuenta de ninguna cuenta')
           : marcada.destino
             ? marcada.destino.resumen
-            : t('Se descuentan {monto} de {cuenta}', { monto: plataEn(marcada.cantidad, marcada.moneda), cuenta: `${marcada.emoji} ${marcada.nombre}` });
+            : t(entra ? 'Se suman {monto} a {cuenta}' : 'Se descuentan {monto} de {cuenta}', { monto: plataEn(marcada.cantidad, marcada.moneda), cuenta: `${marcada.emoji} ${marcada.nombre}` });
       confirmar.disabled = !marcada;
     };
     const elegir = (o) => {
@@ -267,13 +271,18 @@ export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, s
         `${o.emoji} ${o.nombre}`,
         o.cantidad === null
           ? t('Sin cotización de {moneda} hoy', { moneda: o.moneda })
-          : `${t('Tenés {saldo}', { saldo: plataEn(o.saldo, o.moneda) })}${otra ? ` · ${t('sale {monto}', { monto: plataEn(o.cantidad, o.moneda) })}` : ''}`,
+          : `${t('Tenés {saldo}', { saldo: plataEn(o.saldo, o.moneda) })}${otra ? ` · ${t(entra ? 'entran {monto}' : 'sale {monto}', { monto: plataEn(o.cantidad, o.moneda) })}` : ''}`,
       );
       b.disabled = o.cantidad === null;
       nodos.push(b);
     }
     // Fede, 6/11: queda pagado sin tocar ningún saldo (ya lo descontó, o lo pagó otro).
-    if (!sinCuentas) nodos.push(boton(ninguna, `🚫 ${t('No restar de ninguna cuenta')}`, t('Queda pagado y tus saldos no cambian')));
+    if (!sinCuentas)
+      nodos.push(
+        entra
+          ? boton(ninguna, `🚫 ${t('No sumar a ninguna cuenta')}`, t('Ya está en tu saldo: queda cobrado y nada cambia'))
+          : boton(ninguna, `🚫 ${t('No restar de ninguna cuenta')}`, t('Queda pagado y tus saldos no cambian')),
+      );
     for (const sec of extras) {
       if (sec.titulo) nodos.push(etiqueta(sec.titulo));
       for (const item of sec.items) {

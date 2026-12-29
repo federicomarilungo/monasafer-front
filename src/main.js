@@ -1,5 +1,5 @@
 import './estilos.css';
-import { historial, mesDe, montoBase, partirBalance, resumenDelMes, sumarMeses, vigente } from './motor.js';
+import { historial, ingresoDelMes, mesDe, montoBase, partirBalance, resumenDelMes, sumarMeses, vigente } from './motor.js';
 import { animoPara, cosquillas, frases, svgMono } from './mono.js';
 import { datosDemo } from './demo.js';
 import { mostrarBotonGoogle, olvidarGoogle } from './google.js';
@@ -455,12 +455,23 @@ const acciones = {
         }
       },
     ),
-  cobrar: () =>
+  // Fede (29/12): entra a la cuenta elegida, o a ninguna (ya lo habías puesto en el saldo).
+  cobrar: (destino = null) =>
     ejecutar(
-      () => api('POST', '/perfil/cobrar-ingreso'),
+      () => api('POST', '/perfil/cobrar-ingreso', destino?.cuentaId ? destino : {}),
       (d) => {
-        d.perfil.saldo += d.perfil.ingresoMensual.monto;
+        moverEnDemo(d, destino?.cuentaId, ingresoDelMes(d.perfil, mesActual), destino?.cantidad ?? null);
         d.perfil.ingresoCobradoMes = mesActual;
+        d.perfil.ingresoMeses = [...(d.perfil.ingresoMeses ?? []).filter((i) => i.mes !== mesActual), { mes: mesActual, monto: 0 }];
+      },
+    ),
+  /** Ingreso distinto en un mes (Fede, 29/12); null vuelve al de siempre. */
+  ingresoDelMes: (mes, monto) =>
+    ejecutar(
+      () => api('PUT', `/perfil/ingreso/${mes}`, { monto }),
+      (d) => {
+        const otros = (d.perfil.ingresoMeses ?? []).filter((i) => i.mes !== mes);
+        d.perfil.ingresoMeses = monto === null ? otros : [...otros, { mes, monto }];
       },
     ),
 };
@@ -742,11 +753,12 @@ function pintar(direccion = 0) {
   const previo = estado.resumenMostrado?.mes === r.mes ? estado.resumenMostrado : r;
   $('resumen').innerHTML = `
     <button class="celda" id="celda-saldo" ${esActual ? '' : 'disabled'}><p class="etiqueta">${!esActual ? t('Arrancás con') : hayCuentas() ? t('Saldo · {n} 💳', { n: cuentas().length + 1 }) : t('Saldo hoy ✎')}</p><p id="valor-saldo"></p></button>
-    <button class="celda" id="celda-ingreso" ${esActual ? '' : 'disabled'}><p class="etiqueta">${esActual ? t('Ingreso ＋') : t('Ingreso')}</p><p class="mas">+${plata(r.ingreso)}</p></button>
+    <button class="celda" id="celda-ingreso"><p class="etiqueta">${esActual ? t('Ingreso ＋') : t('Ingreso ✎')}</p><p class="mas">+${plata(r.ingreso)}</p></button>
     <div class="celda" id="celda-gastar"><p class="etiqueta">${t('Por gastar')}</p><p class="menos" id="valor-gastar"></p></div>`;
   // Fede (3/11): tocar el saldo abre primero "Tu plata" (corregir saldo o sueldo).
   $('celda-saldo').addEventListener('click', () => (sonar('toque'), abrirPlata()));
-  $('celda-ingreso').addEventListener('click', abrirIngreso);
+  // Fede (29/12): en un mes futuro, tocar el ingreso lo cambia solo para ese mes.
+  $('celda-ingreso').addEventListener('click', () => (esActual ? abrirIngreso() : (sonar('toque'), abrirIngresoMes(estado.mesVisto))));
   animarNumero($('valor-saldo'), previo.inicio, r.inicio, plata, 900);
   animarNumero($('valor-gastar'), previo.totalPendiente, r.totalPendiente, (c) => `−${plata(c)}`, 900);
   if (previo.inicio !== r.inicio) golpe($('valor-saldo'));
@@ -754,9 +766,10 @@ function pintar(direccion = 0) {
   estado.resumenMostrado = { mes: r.mes, inicio: r.inicio, totalPendiente: r.totalPendiente };
 
   const ingreso = d.perfil.ingresoMensual;
-  const cobrar = esActual && ingreso && d.perfil.ingresoCobradoMes !== mesActual && hoy.getDate() >= ingreso.diaCobro;
+  const aCobrar = ingresoDelMes(d.perfil, mesActual);
+  const cobrar = esActual && aCobrar > 0 && (d.perfil.ingresoCobradoMes === mesActual || (ingreso && hoy.getDate() >= ingreso.diaCobro));
   $('aviso-cobro').hidden = !cobrar;
-  if (cobrar) $('aviso-cobro').textContent = t('¿Ya cobraste los {monto} de este mes? Tocá para sumarlos al saldo 🍌', { monto: plata(ingreso.monto) });
+  if (cobrar) $('aviso-cobro').textContent = t('¿Ya cobraste los {monto} de este mes? Tocá para sumarlos al saldo 🍌', { monto: plata(aCobrar) });
 
   pintarAviso();
   const lista = $('gastos');
@@ -802,10 +815,17 @@ $('ahorrar-mes').addEventListener('click', () => {
 });
 $('boton-cajon').addEventListener('click', abrirCajon);
 
-$('aviso-cobro').addEventListener('click', () => {
-  sonar('fanfarria');
-  acciones.cobrar().then(saltoMono).catch(avisar);
-});
+$('aviso-cobro').addEventListener('click', unaVez(async () => {
+  sonar('toque');
+  try {
+    if (await cobrarSueldo()) {
+      sonar('fanfarria');
+      saltoMono();
+    }
+  } catch (err) {
+    avisar(err);
+  }
+}));
 
 // Meses anteriores (Fede, 2/11): hasta 3 atrás para todos, sin tope con Premium.
 const MESES_ATRAS_GRATIS = 3;
@@ -2067,8 +2087,14 @@ function elegirDestino(id) {
 function pintarIngresos() {
   const p = estado.datos.perfil;
   const sueldo = $('boton-cobrar-sueldo');
-  sueldo.hidden = !p.ingresoMensual || p.ingresoCobradoMes === mesActual;
-  if (!sueldo.hidden) sueldo.textContent = t('💰 Ya cobré mi sueldo: +{monto}', { monto: plata(p.ingresoMensual.monto) });
+  const aCobrar = ingresoDelMes(p, mesActual);
+  sueldo.hidden = !aCobrar;
+  if (!sueldo.hidden) sueldo.textContent = t(p.ingresoCobradoMes === mesActual ? '💰 Ya me entró: +{monto}' : '💰 Ya cobré mi sueldo: +{monto}', { monto: plata(aCobrar) });
+  // Lo que falta cobrar este mes se cambia como un gasto (Fede, 29/12): cobrado queda en 0 y
+  // se puede cargar otro que todavía va a entrar.
+  $('boton-ingreso-este-mes').textContent = aCobrar
+    ? t('✏️ Cambiar lo que vas a cobrar este mes ({monto})', { monto: plata(aCobrar) })
+    : t('✏️ Anotar un ingreso que va a entrar este mes');
   const lista = (estado.datos.ingresosExtra ?? []).filter((i) => i.mes === mesActual);
   $('lista-ingresos').replaceChildren(
     ...lista.map((i) => {
@@ -2099,14 +2125,107 @@ function pintarIngresos() {
   );
 }
 
+/**
+ * Cobrar el sueldo del mes (Fede, 29/12): pregunta a qué cuenta entra, o a ninguna si ya lo
+ * habías sumado al saldo. false si se canceló.
+ */
+async function cobrarSueldo() {
+  const monto = ingresoDelMes(estado.datos.perfil, mesActual);
+  const destino = await elegirOrigen(monto, t('💰 Tu sueldo: +{monto}', { monto: plata(monto) }), { entra: true });
+  if (!destino) return false;
+  await acciones.cobrar(destino);
+  return true;
+}
+
 $('boton-cobrar-sueldo').addEventListener('click', unaVez(async () => {
   try {
-    await acciones.cobrar();
     $('hoja-ingreso').close();
+    if (!(await cobrarSueldo())) return abrirIngreso();
     sonar('fanfarria');
     saltoMono();
   } catch (err) {
-    mostrarError('error-ingreso', err.message);
+    avisar(err);
+  }
+}));
+
+$('boton-ingreso-este-mes').addEventListener('click', () => {
+  $('hoja-ingreso').close();
+  abrirIngresoMes(mesActual);
+});
+
+// ---------- Ingreso de un mes (Fede, 29/12) ----------
+// "Si ya cobré el sueldo del mes que viene, al mes que viene le pongo 0." El cambio vale
+// solo para ese mes; los demás siguen con el ingreso de siempre.
+let mesIngreso = mesActual;
+
+function abrirIngresoMes(mes) {
+  mesIngreso = mes;
+  const p = estado.datos.perfil;
+  const f = $('form-ingreso-mes');
+  f.reset();
+  mostrarError('error-ingreso-mes', null);
+  const propio = (p.ingresoMeses ?? []).some((i) => i.mes === mes);
+  const deSiempre = p.ingresoMensual?.monto ?? 0;
+  $('titulo-ingreso-mes').textContent = t('Ingreso de {mes}', { mes: nombreMes(mes) });
+  f.monto.value = paraEditar(ingresoDelMes(p, mes));
+  $('ayuda-ingreso-mes').textContent = deSiempre
+    ? t('Cambia solo {mes}. Los otros meses siguen con {monto}.', { mes: nombreMes(mes), monto: plata(deSiempre) })
+    : t('Cambia solo {mes}.', { mes: nombreMes(mes) });
+  $('boton-ingreso-de-siempre').hidden = !propio;
+  $('boton-ingreso-de-siempre').textContent = t('↩️ Volver al de siempre ({monto})', { monto: plata(deSiempre) });
+  // "Ya lo cobré" es para un mes que viene: el de este mes se cobra con "Ya cobré mi sueldo".
+  $('boton-ingreso-ya-cobrado').hidden = mes === mesActual || ingresoDelMes(p, mes) === 0;
+  $('hoja-ingreso-mes').showModal();
+}
+
+async function guardarIngresoMes(monto) {
+  await acciones.ingresoDelMes(mesIngreso, monto);
+  $('hoja-ingreso-mes').close();
+  sonar('pop');
+  golpe($('celda-ingreso'));
+}
+
+$('form-ingreso-mes').addEventListener('submit', unaVez(async (e) => {
+  e.preventDefault();
+  const monto = e.target.monto.value.trim() ? centavos(e.target.monto.value) : 0;
+  if (monto === null) return mostrarError('error-ingreso-mes', t('Ingreso inválido'));
+  try {
+    await guardarIngresoMes(monto);
+  } catch (err) {
+    mostrarError('error-ingreso-mes', err.message);
+  }
+}));
+
+$('boton-ingreso-de-siempre').addEventListener('click', unaVez(async () => {
+  try {
+    await guardarIngresoMes(null);
+  } catch (err) {
+    mostrarError('error-ingreso-mes', err.message);
+  }
+}));
+
+/**
+ * Ya cobré el sueldo de un mes que viene: ese mes queda en 0 y pregunta si la plata se suma
+ * hoy a alguna cuenta (como un ingreso de este mes) o a ninguna, porque ya está en el saldo.
+ */
+$('boton-ingreso-ya-cobrado').addEventListener('click', unaVez(async () => {
+  const f = $('form-ingreso-mes');
+  const monto = f.monto.value.trim() ? centavos(f.monto.value) : 0;
+  if (!monto) return mostrarError('error-ingreso-mes', t('Poné cuánto cobraste'));
+  const mes = mesIngreso;
+  $('hoja-ingreso-mes').close();
+  const destino = await elegirOrigen(monto, t('Ya cobré {mes}: {monto}', { mes: nombreMes(mes), monto: plata(monto) }), {
+    entra: true,
+    ayuda: t('¿Lo sumo a alguna cuenta?'),
+  });
+  if (!destino) return abrirIngresoMes(mes);
+  try {
+    if (destino.cuentaId !== 'ninguna') await acciones.sumarIngreso(monto, t('Sueldo de {mes}', { mes: nombreMes(mes) }), destino.cuentaId, destino.cantidad);
+    await acciones.ingresoDelMes(mes, 0);
+    sonar(destino.cuentaId === 'ninguna' ? 'pop' : 'fanfarria');
+    saltoMono();
+  } catch (err) {
+    avisar(err);
   }
 }));
 
