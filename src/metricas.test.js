@@ -108,8 +108,11 @@ test('lo que sobra: sin acumular, ingreso menos gastos del mes; acumulando, el b
   assert.equal(junto[5], junto[4] + suelto[5]);
 });
 
-test('ahorro proyectado: el cajón de hoy más el % de lo que sobra cada mes; si falta, no suma', () => {
-  assert.deepEqual(ahorroProyectado([1000, -3000, 2001], 50000, 50), [50500, 50500, 51501]);
+test('ahorro proyectado: el cajón de hoy más el % del balance de cada mes; nunca baja', () => {
+  // El balance ya arrastra los meses previos: no se suma entre sí.
+  assert.deepEqual(ahorroProyectado([1000, 3000, 2000], 50000, 50), [50500, 51500, 51500]);
+  // Balance negativo: no se ahorra, la línea queda plana.
+  assert.deepEqual(ahorroProyectado([-3000, -1000], 50000, 100), [50000, 50000]);
   assert.deepEqual(ahorroProyectado([1000, 1000], 50000, 0), [50000, 50000]);
 });
 

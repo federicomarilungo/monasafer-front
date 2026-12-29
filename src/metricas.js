@@ -158,13 +158,14 @@ export function sobraPorMes(datos, meses, acumular) {
 }
 
 /**
- * Ahorro proyectado (Fede, 29/12/2026): lo que hay hoy en el cajón y, a fin de cada mes que
- * viene (el actual incluido), `pct`% de lo que sobra ese mes. Un mes en que falta no suma
- * ni resta: de lo que no sobra no se ahorra. `sobras` es sobraPorMes() sin acumular.
+ * Ahorro proyectado (Fede, 29/12/2026): lo que hay hoy en el cajón más `pct`% del balance
+ * estimado de cada mes que viene. El balance del motor ya arrastra los meses previos, así
+ * que no se suman entre sí. Si el balance es negativo no se ahorra nada, y lo ahorrado no
+ * baja: la línea va plana o sube, nunca cae.
  */
-export function ahorroProyectado(sobras, enCajon, pct) {
-  let suma = enCajon;
-  return sobras.map((s) => (suma += Math.round((Math.max(0, s ?? 0) * pct) / 100)));
+export function ahorroProyectado(balances, enCajon, pct) {
+  let tope = enCajon;
+  return balances.map((b) => (tope = Math.max(tope, enCajon + Math.round((Math.max(0, b ?? 0) * pct) / 100))));
 }
 
 /**
@@ -485,7 +486,7 @@ export function montarMetricas(
         }</p>
       </div>
       <div class="pm-tarjeta">
-        <h4>${t('Fijos, reservas y de una vez')}</h4>
+        <h4>${t('Fijos, reservas y de una vez en {mes}', { mes })}</h4>
         ${barraTipos(visto.gastos, visto.total, datos.gastos, { abiertos, ingreso, pasado: visto.pasado })}
       </div>
       <div class="pm-tarjeta">
@@ -529,16 +530,17 @@ export function montarMetricas(
     const guardado = cajon ? guardadoPorMes(cajon.movimientos, mesesHastaHoy) : [];
     const enCajon = cajon?.enCuenta ?? 0;
     const historico = ahorroHistorico(guardado, enCajon);
-    const proy = ahorroProyectado(sobraPorMes(datos, futuros, false), enCajon, pct);
+    // El mes actual es lo que hay hoy (llena); la punteada son los meses que vienen.
+    const proy = ahorroProyectado(futuros.slice(1).map((m) => m.balance), enCajon, pct);
     const pasadosVistos = hastaHoy.slice(0, historico.length);
     return {
       guardado,
       meta: futuros[futuros.length - 1],
-      valorMeta: proy[proy.length - 1],
-      grafico: linea([...pasadosVistos, ...futuros], [...historico, ...proy], actual, Math.max(0, historico.length - 1)),
+      valorMeta: proy.length ? proy[proy.length - 1] : enCajon,
+      grafico: linea([...pasadosVistos, ...futuros], [...historico, enCajon, ...proy], actual, historico.length),
     };
   };
-  const textoHero = () => t('Con tu cajón de hoy y guardando el {pct}% de lo que te sobra cada mes.', { pct });
+  const textoHero = () => t('Con tu cajón de hoy y guardando el {pct}% del balance estimado.', { pct });
 
   const ahorrosHtml = () => {
     const delActual = futuros[0];
@@ -564,11 +566,11 @@ export function montarMetricas(
       </div>
       <div class="pm-tarjeta">
         <h4>${t('Tu ahorro: cómo viene y los próximos 3 meses')}</h4>
-        <label class="pct-ahorro"><span>${t('Guardo de lo que sobra')} <b data-pct>${pct}%</b></span>
-          <input type="range" min="0" max="100" step="5" value="${pct}" data-pct-ahorro aria-label="${esc(t('Guardo de lo que sobra'))}"></label>
+        <label class="pct-ahorro"><span>${t('Guardo del balance')} <b data-pct>${pct}%</b></span>
+          <input type="range" min="0" max="100" step="5" value="${pct}" data-pct-ahorro aria-label="${esc(t('Guardo del balance'))}"></label>
         <ul class="leyenda leyenda-dobles"><li><i class="l-real"></i>${t('Cómo viene tu cajón')}</li><li><i class="l-ideal"></i>${t('Proyección')}</li></ul>
         <div class="grafico-ahorro" data-grafico-ahorro>${grafico}</div>
-        <p class="ayuda">${t('La línea llena es lo que valía tu cajón 🍌 al cierre de cada mes. La punteada suma, a fin de cada mes, ese % de lo que te sobra (un mes en que falta no suma). Mové la barra para cambiarlo.')}</p>
+        <p class="ayuda">${t('La línea llena es lo que valía tu cajón 🍌 al cierre de cada mes. La punteada es tu cajón de hoy más ese % del balance estimado de cada mes (si el balance da negativo, no suma). Mové la barra para cambiarlo.')}</p>
       </div>`;
 
     if (cajon) {
