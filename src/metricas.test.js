@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ahorroProyectado, armarMeses, categoriaDe, guardadoPorMes, lineasPorTipo, porCategoria, porTipo, ritmoDeAhorro, sobraPorMes } from './metricas.js';
+import { ahorroHistorico, ahorroProyectado, armarMeses, categoriaDe, guardadoPorMes, lineasPorTipo, porCategoria, porTipo, ritmoDeAhorro, sobraPorMes } from './metricas.js';
 import { datosDemo } from './demo.js';
 
 const hoy = new Date(2026, 9, 15);
@@ -108,7 +108,19 @@ test('lo que sobra: sin acumular, ingreso menos gastos del mes; acumulando, el b
   assert.equal(junto[5], junto[4] + suelto[5]);
 });
 
-test('ahorro proyectado: el real crece con el ritmo; el ideal suma todo lo que sobra', () => {
-  const futuros = [{ balance: 1000 }, { balance: 3000 }, { balance: 2000 }];
-  assert.deepEqual(ahorroProyectado(futuros, 50000, 500), { real: [50000, 50500, 51000], ideal: [51000, 53000, 52000] });
+test('ahorro proyectado: el cajón de hoy más el % de lo que sobra cada mes; si falta, no suma', () => {
+  assert.deepEqual(ahorroProyectado([1000, -3000, 2001], 50000, 50), [50500, 50500, 51501]);
+  assert.deepEqual(ahorroProyectado([1000, 1000], 50000, 0), [50000, 50000]);
+});
+
+test('ahorro histórico: lo que valía el cajón al cierre de cada mes pasado', () => {
+  // Entró 30000 hace dos meses, 5000 el mes pasado y 2000 en este: hoy hay 37000.
+  assert.deepEqual(ahorroHistorico([30000, 5000, 2000], 37000), [30000, 35000]);
+  assert.deepEqual(ahorroHistorico([], 0), []);
+});
+
+test('para adelante se miran 3 meses aunque para atrás sean 12', () => {
+  const datos = { perfil: { saldo: 0 }, gastos: [], estados: [], usos: [] };
+  const meses = armarMeses(datos, new Date('2026-12-24T12:00:00'), 12, [], 3);
+  assert.deepEqual(meses.filter((m) => !m.pasado).map((m) => m.mes), ['2026-12', '2027-01', '2027-02', '2027-03']);
 });

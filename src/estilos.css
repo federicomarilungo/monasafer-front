@@ -865,6 +865,10 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .leyenda-dobles i.l-gasto { background: var(--rojo); }
 .leyenda-dobles i.l-sobra, .leyenda-dobles i.l-real { background: var(--selva); }
 .leyenda-dobles i.l-ideal { background: transparent; border: 2px dashed var(--banana); }
+.grafico-ahorro { min-width: 0; }
+.pct-ahorro { display: grid; gap: 6px; margin: 4px 0 10px; font-weight: 700; }
+.pct-ahorro b { color: var(--selva); font-size: 1.1rem; display: inline-block; min-width: 3ch; }
+.pct-ahorro input { width: 100%; accent-color: var(--selva); height: 28px; cursor: pointer; }
 .pm-elegido { margin: 0; font-size: 0.9rem; }
 .grafico.linea .trazo-ideal { fill: none; stroke: var(--banana); stroke-width: 2.5; stroke-dasharray: 6 4; stroke-linejoin: round; }
 .grafico.linea circle.ideal { fill: var(--banana); }

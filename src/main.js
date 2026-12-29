@@ -2468,7 +2468,7 @@ $('boton-metricas').addEventListener('click', unaVez(async () => {
     alCajon: () => abrirCajon(),
     alPremium: () => {
       pantalla.close();
-      abrirPremium(t('Con Premium ves 12 meses para atrás y para adelante y cada categoría en el tiempo.'));
+      abrirPremium(t('Con Premium ves 12 meses para atrás y cada categoría en el tiempo.'));
     },
   });
 }));
