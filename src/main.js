@@ -726,12 +726,12 @@ function pintar(direccion = 0) {
   // Para atrás solo si hay algo que ver: algún gasto que empezó antes de este mes.
   $('mes-anterior').disabled = estado.mesVisto === mesActual && !d.gastos.some((g) => g.mesInicio < mesActual);
 
-  // Fede (29/12): el saldo es el mismo en todos los meses, el de hoy. Un mes futuro no
-  // arrastra lo que sobraría de los anteriores (no se asume ahorro): su balance es el saldo
-  // de hoy más el ingreso de ese mes menos sus gastos. El acumulado queda para Métricas.
+  // Fede (29/12): la celda de saldo muestra el de hoy en todos los meses. El balance de un
+  // mes futuro sí arrastra los ingresos y gastos estimados de los meses previos: es el
+  // balance del motor (dic: 100 − 20 = 80; ene: 80 − 60 = 20; feb: 20 + 100 − 60 = 60).
   const esActual = estado.mesVisto === mesActual;
   const saldoHoy = esActual ? r.inicio : resumenDelMes(d, hoy, mesActual).inicio;
-  const grande = saldoHoy + r.ingreso - r.totalPendiente;
+  const grande = r.balance;
   const animo = animoPara(grande, d.perfil.ingresoMensual?.monto ?? 0);
   const premium = esPremium();
   $('mono').innerHTML = svgMono(animo, premium);
