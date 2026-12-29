@@ -1,7 +1,8 @@
 // Métricas (S2), en pantalla completa y partidas en dos: Gastos y Ahorros (Fede, 23/10/2026:
 // "cuando uno ve métricas quiere tener espacio"). En el celular se pasa de una a otra con
 // pestañas; en la PC van una al lado de la otra.
-// Normales: 3 meses para atrás y para adelante. Premium: 12 y 12, el gráfico de una
+// Normales: 3 meses para atrás y para adelante. Premium: 12 para atrás (para adelante
+// siempre 3, Fede 29/12/2026: más lejos es adivinar), el gráfico de una
 // categoría elegida, números destacados, los gastos más grandes y el ritmo del cajón.
 // Lo que viene sale del motor; lo pasado, de GET /historial (en la demo, del mismo
 // historial() del motor); lo guardado, de los movimientos del cajón.
@@ -12,6 +13,10 @@ import { animoPara, svgMono } from './mono.js';
 
 export const MESES_NORMAL = 3;
 export const MESES_PREMIUM = 12;
+// Para adelante se proyectan siempre 3 meses, con premium o sin (Fede, 29/12/2026).
+export const MESES_ADELANTE = 3;
+// Qué parte de lo que sobra cada mes se supone que va al cajón, si la persona no la cambió.
+export const PCT_AHORRO = 50;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const corto = (m) => nombreMes(m).slice(0, 3) + (m.endsWith('-01') ? ` ${m.slice(2, 4)}` : '');
@@ -52,16 +57,16 @@ export function porCategoria(gastos) {
 }
 
 /**
- * Los meses que se miran: `n` para atrás (cerrados) y el actual más `n` para adelante.
+ * Los meses que se miran: `n` para atrás (cerrados) y el actual más `nAdelante` para adelante.
  * `pasados` es la respuesta de GET /historial; sin ella se calcula con los datos locales.
  */
-export function armarMeses(datos, hoy, n, pasados = null) {
+export function armarMeses(datos, hoy, n, pasados = null, nAdelante = n) {
   const actual = mesDe(hoy);
   const desde = sumarMeses(actual, -n);
   const atras = (pasados ?? historialLocal(datos, desde, sumarMeses(actual, -1)))
     .filter((m) => m.mes >= desde && m.mes < actual)
     .map((m) => ({ mes: m.mes, gastos: m.gastos, total: m.total, balance: null, pasado: true }));
-  const adelante = proyectar(datos, hoy, sumarMeses(actual, n)).map((r) => ({
+  const adelante = proyectar(datos, hoy, sumarMeses(actual, nAdelante)).map((r) => ({
     mes: r.mes,
     gastos: r.gastos.filter((l) => l.monto > 0),
     total: r.gastos.reduce((s, l) => s + l.monto, 0),
@@ -153,15 +158,42 @@ export function sobraPorMes(datos, meses, acumular) {
 }
 
 /**
- * Ahorro proyectado: el real es lo que hay en el cajón hoy más lo que venís guardando por
- * mes (lo que se ahorró de verdad); el ideal le suma, en cambio, todo lo que sobra
- * acumulado, como si cada peso extra fuera al cajón.
+ * Ahorro proyectado (Fede, 29/12/2026): lo que hay hoy en el cajón y, a fin de cada mes que
+ * viene (el actual incluido), `pct`% de lo que sobra ese mes. Un mes en que falta no suma
+ * ni resta: de lo que no sobra no se ahorra. `sobras` es sobraPorMes() sin acumular.
  */
-export function ahorroProyectado(futuros, enCajon, ritmo) {
-  return {
-    real: futuros.map((_, i) => enCajon + ritmo * i),
-    ideal: futuros.map((m) => enCajon + m.balance),
-  };
+export function ahorroProyectado(sobras, enCajon, pct) {
+  let suma = enCajon;
+  return sobras.map((s) => (suma += Math.round((Math.max(0, s ?? 0) * pct) / 100)));
+}
+
+/**
+ * Cómo venía el cajón: lo que valía al cierre de cada mes pasado, contando para atrás desde
+ * hoy con lo que entró cada mes (guardadoPorMes, el último es el actual). Valuado a hoy.
+ */
+export function ahorroHistorico(guardado, enCajon) {
+  const r = [];
+  let valor = enCajon;
+  for (let i = guardado.length - 1; i > 0; i--) r.unshift((valor -= guardado[i]));
+  return r;
+}
+
+// El % de ahorro se recuerda en este navegador (si se puede).
+const CLAVE_PCT = 'monasafer.metricas.pctAhorro';
+function leerPct() {
+  try {
+    const v = Number(localStorage.getItem(CLAVE_PCT));
+    return localStorage.getItem(CLAVE_PCT) !== null && v >= 0 && v <= 100 ? v : PCT_AHORRO;
+  } catch {
+    return PCT_AHORRO;
+  }
+}
+function guardarPct(v) {
+  try {
+    localStorage.setItem(CLAVE_PCT, String(v));
+  } catch {
+    // Sin almacenamiento: vale para esta vez.
+  }
 }
 
 // Los botones "sumar lo que sobra" se recuerdan en este navegador (si se puede).
@@ -260,43 +292,37 @@ const botonAcumular = (cual, prendido, texto) =>
   `<button type="button" class="interruptor${prendido ? ' activo' : ''}" data-acumular="${cual}" aria-pressed="${prendido}"><span class="perilla"></span>${t(texto)}</button>`;
 
 /**
- * Línea con área para el ahorro proyectado: se lee como algo que crece (o se hunde).
- * `ideal` (opcional) va punteada encima: lo que habría si todo lo que sobra fuera ahorro.
+ * Línea con área para el ahorro: se lee como algo que crece (o se hunde). Hasta `desde`
+ * (el mes actual) es cómo venía, llena; de ahí en adelante, la proyección, punteada.
  */
-function linea(meses, valores, actual, ideal = null) {
+function linea(meses, valores, actual, desde = 0) {
   const paso = 40;
   const ancho = Math.max(320, meses.length * paso);
   const alto = 160;
   const margen = 18;
-  const todos = [...valores, ...(ideal ?? [])];
-  const min = Math.min(0, ...todos);
-  const max = Math.max(1, ...todos);
+  const min = Math.min(0, ...valores);
+  const max = Math.max(1, ...valores);
   const y = (v) => margen + ((max - v) / (max - min || 1)) * (alto - margen * 2 - 12);
   const x = (i) => (meses.length === 1 ? ancho / 2 : 16 + (i * (ancho - 32)) / (meses.length - 1));
   const puntosDe = (vs) => vs.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
   const puntos = puntosDe(valores);
   const cero = y(0);
-  const area = `M${x(0).toFixed(1)},${cero.toFixed(1)} L${puntos.join(' L')} L${x(valores.length - 1).toFixed(1)},${cero.toFixed(1)} Z`;
+  const hasta = Math.min(desde, valores.length - 1);
   const ultimo = valores.length - 1;
-  const titulo = (i) => `${nombreMes(meses[i].mes)}: ${plata(valores[i])}${ideal ? ` · ${t('ideal')} ${plata(ideal[i])}` : ''}`;
+  const area = `M${x(0).toFixed(1)},${cero.toFixed(1)} L${puntos.join(' L')} L${x(ultimo).toFixed(1)},${cero.toFixed(1)} Z`;
   const marcas = valores
     .map(
-      (v, i) => `<g><rect class="toque" x="${(x(i) - paso / 2).toFixed(1)}" y="0" width="${paso}" height="${alto}"><title>${esc(titulo(i))}</title></rect>
-        ${ideal ? `<circle cx="${x(i).toFixed(1)}" cy="${y(ideal[i]).toFixed(1)}" r="3" class="ideal ${ideal[i] < 0 ? 'neg' : ''}"/>` : ''}
-        <circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4" class="${v < 0 ? 'neg' : 'pos'}"/>
+      (v, i) => `<g><rect class="toque" x="${(x(i) - paso / 2).toFixed(1)}" y="0" width="${paso}" height="${alto}"><title>${esc(`${nombreMes(meses[i].mes)}: ${plata(v)}`)}</title></rect>
+        <circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i > hasta ? 3 : 4}" class="${i > hasta ? 'ideal ' : ''}${v < 0 ? 'neg' : 'pos'}"/>
         <text x="${x(i).toFixed(1)}" y="${alto - 2}" text-anchor="middle" class="${meses[i].mes === actual ? 'hoy' : ''}">${esc(corto(meses[i].mes))}</text></g>`,
     )
     .join('');
-  // Las etiquetas del final: si están muy cerca, la del ideal va arriba y la real abajo.
-  const yReal = y(valores[ultimo]);
-  const yIdeal = ideal ? y(ideal[ultimo]) : null;
-  const realAbajo = ideal && yReal >= yIdeal;
-  const etiqueta = `<text x="${x(ultimo).toFixed(1)}" y="${(realAbajo ? Math.min(alto - 14, yReal + 16) : yReal - 9).toFixed(1)}" text-anchor="end" class="valor">${esc(corta(valores[ultimo]))}</text>`;
-  const etiquetaIdeal = ideal ? `<text x="${x(ultimo).toFixed(1)}" y="${(realAbajo ? yIdeal - 9 : Math.min(alto - 14, yIdeal + 16)).toFixed(1)}" text-anchor="end" class="valor ideal">${esc(corta(ideal[ultimo]))}</text>` : '';
-  const trazoIdeal = ideal ? `<polyline points="${puntosDe(ideal).join(' ')}" class="trazo-ideal"/>` : '';
-  return `<div class="grafico-scroll" data-hoy-x="0"><svg class="grafico linea" viewBox="0 0 ${ancho} ${alto}" style="min-width:${ancho}px" role="img">
+  const etiqueta = `<text x="${x(ultimo).toFixed(1)}" y="${(y(valores[ultimo]) - 9).toFixed(1)}" text-anchor="end" class="valor${ultimo > hasta ? ' ideal' : ''}">${esc(corta(valores[ultimo]))}</text>`;
+  const llena = hasta > 0 ? `<polyline points="${puntos.slice(0, hasta + 1).join(' ')}" class="trazo"/>` : '';
+  const punteada = ultimo > hasta ? `<polyline points="${puntos.slice(hasta).join(' ')}" class="trazo-ideal"/>` : '';
+  return `<div class="grafico-scroll" data-hoy-x="${x(hasta).toFixed(1)}"><svg class="grafico linea" viewBox="0 0 ${ancho} ${alto}" style="min-width:${ancho}px" role="img">
     <line x1="0" x2="${ancho}" y1="${cero.toFixed(1)}" y2="${cero.toFixed(1)}" class="eje"/>
-    <path d="${area}" class="area"/>${trazoIdeal}<polyline points="${puntos.join(' ')}" class="trazo"/>${marcas}${etiqueta}${etiquetaIdeal}</svg></div>`;
+    <path d="${area}" class="area"/>${llena}${punteada}${marcas}${etiqueta}</svg></div>`;
 }
 
 function filasCategorias(cats, total, premium, catElegida) {
@@ -388,7 +414,7 @@ export function montarMetricas(
 ) {
   const n = premium ? MESES_PREMIUM : MESES_NORMAL;
   const actual = mesDe(hoy);
-  const meses = armarMeses(datos, hoy, n, pasados);
+  const meses = armarMeses(datos, hoy, n, pasados, MESES_ADELANTE);
   const futuros = meses.filter((m) => !m.pasado);
   const hastaHoy = meses.filter((m) => m.mes <= actual);
   const ingreso = datos.perfil.ingresoMensual?.monto ?? 0;
@@ -397,6 +423,7 @@ export function montarMetricas(
   const abiertos = new Set();
   let primera = true;
   const acumular = leerAcumular();
+  let pct = leerPct();
 
   const gastosHtml = () => {
     const visto = meses.find((m) => m.mes === mesCat);
@@ -453,7 +480,7 @@ export function montarMetricas(
         }</p>
         <p class="ayuda">${
           acumular.gastos
-            ? t('Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando (es el "Acumulado" del inicio). No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.')
+            ? t('Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando. No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.')
             : t('Rojo: lo que gastás (o tenés anotado) en el mes. Verde: lo que te sobra ese mes, lo que entra menos lo que sale; si falta, va para abajo. Así ves cómo cambia la relación entre lo que ganás y lo que gastás. De los meses pasados, más claros, solo se ve lo gastado. Tocá un mes para verlo.')
         }</p>
       </div>
@@ -491,40 +518,43 @@ export function montarMetricas(
         }).join('')}</ul>` : `<p class="ayuda">${t('Todavía no hay gastos en este mes.')}</p>`}
       </div>`;
     } else if (!premium) {
-      html += candado(['12 meses para atrás y 12 para adelante', 'El gráfico de cada categoría mes a mes', 'Tu promedio, tu mes más caro y tus gastos más grandes']);
+      html += candado(['12 meses para atrás', 'El gráfico de cada categoría mes a mes', 'Tu promedio, tu mes más caro y tus gastos más grandes']);
     }
     return html;
   };
 
+  // La proyección del ahorro depende del % que elige la persona: se rearma sola al moverlo.
+  const proyeccionAhorro = () => {
+    const mesesHastaHoy = hastaHoy.map((m) => m.mes);
+    const guardado = cajon ? guardadoPorMes(cajon.movimientos, mesesHastaHoy) : [];
+    const enCajon = cajon?.enCuenta ?? 0;
+    const historico = ahorroHistorico(guardado, enCajon);
+    const proy = ahorroProyectado(sobraPorMes(datos, futuros, false), enCajon, pct);
+    const pasadosVistos = hastaHoy.slice(0, historico.length);
+    return {
+      guardado,
+      meta: futuros[futuros.length - 1],
+      valorMeta: proy[proy.length - 1],
+      grafico: linea([...pasadosVistos, ...futuros], [...historico, ...proy], actual, Math.max(0, historico.length - 1)),
+    };
+  };
+  const textoHero = () => t('Con tu cajón de hoy y guardando el {pct}% de lo que te sobra cada mes.', { pct });
+
   const ahorrosHtml = () => {
     const delActual = futuros[0];
-    // La meta es el último mes proyectado: 12 meses adelante con premium, 3 sin (Fede 24/12: en
-    // diciembre "a fin de año" daba el mes actual).
-    const meta = futuros[futuros.length - 1];
     const tasa = ingreso ? Math.round(((ingreso - delActual.total) / ingreso) * 100) : null;
     const delMes = partirBalance(datos, delActual.resumen, datos.ahorros ?? []).delMes;
     const mesesHastaHoy = hastaHoy.map((m) => m.mes);
-    const guardado = cajon ? guardadoPorMes(cajon.movimientos, mesesHastaHoy) : [];
+    const { guardado, meta, valorMeta, grafico } = proyeccionAhorro();
     const ritmo = cajon ? ritmoDeAhorro(cajon.movimientos, mesesHastaHoy, guardado) : 0;
-    const enCajon = cajon?.enCuenta ?? 0;
-    const proy = ahorroProyectado(futuros, enCajon, ritmo);
-    const ideal = acumular.ahorro;
-    const iMeta = futuros.indexOf(meta);
-    const valorMeta = ideal ? proy.ideal[iMeta] : proy.real[iMeta];
 
     let html = `<h3 class="pm-titulo">🍌 ${t('Ahorros')}</h3>
       <div class="pm-hero hero-ahorros">
         <div class="mono-chico">${svgMono(animoPara(valorMeta, ingreso), premium)}</div>
         <div>
-          <small>${t(ideal ? 'En {mes} podrías tener ahorrado' : 'En {mes} vas a tener ahorrado', { mes: nombreMes(meta.mes).toLowerCase() })}</small>
-          <b class="${valorMeta < 0 ? 'menos' : ''}" data-contar="${valorMeta}">${plata(valorMeta)}</b>
-          <span>${
-            ideal
-              ? t('Si pasás al cajón todo lo que te sobra.')
-              : ritmo
-                ? t('Con tu cajón de hoy y guardando {ritmo} por mes, como venís haciendo.', { ritmo: plata(ritmo) })
-                : t('Lo que tenés hoy en el cajón 🍌.')
-          }</span>
+          <small>${t('En {mes} vas a tener ahorrado', { mes: nombreMes(meta.mes).toLowerCase() })}</small>
+          <b class="${valorMeta < 0 ? 'menos' : ''}" data-contar="${valorMeta}" data-meta-ahorro>${plata(valorMeta)}</b>
+          <span data-texto-ahorro>${textoHero()}</span>
         </div>
       </div>
       <div class="fichas">
@@ -533,14 +563,12 @@ export function montarMetricas(
         <div><small>${t('Tu cajón vale')}</small><b>${cajon ? `≈ ${esc(cajon.plataBase(cajon.total))}` : '—'}</b><span>${cajon ? esc(cajon.base) : t('sin datos')}</span></div>
       </div>
       <div class="pm-tarjeta">
-        <div class="pm-cabeza"><h4>${t('Ahorro proyectado, mes a mes')}</h4>${botonAcumular('ahorro', ideal, 'Sumar lo que sobra')}</div>
-        ${ideal ? `<ul class="leyenda leyenda-dobles"><li><i class="l-real"></i>${t('Tu ahorro real')}</li><li><i class="l-ideal"></i>${t('Ideal: ahorrando todo lo que sobra')}</li></ul>` : ''}
-        ${linea(futuros, proy.real, actual, ideal ? proy.ideal : null)}
-        <p class="ayuda">${
-          ideal
-            ? t('La línea punteada es el ideal: tu cajón más todo lo que te sobra, acumulado, como si cada peso extra fuera al cajón. La línea llena es lo que ahorrás de verdad.')
-            : t('Tu ahorro de verdad: lo que hay en el cajón 🍌 hoy, más lo que venís guardando por mes. Tocá "Sumar lo que sobra" para ver cuánto tendrías si ahorraras todo lo que te sobra.')
-        }</p>
+        <h4>${t('Tu ahorro: cómo viene y los próximos 3 meses')}</h4>
+        <label class="pct-ahorro"><span>${t('Guardo de lo que sobra')} <b data-pct>${pct}%</b></span>
+          <input type="range" min="0" max="100" step="5" value="${pct}" data-pct-ahorro aria-label="${esc(t('Guardo de lo que sobra'))}"></label>
+        <ul class="leyenda leyenda-dobles"><li><i class="l-real"></i>${t('Cómo viene tu cajón')}</li><li><i class="l-ideal"></i>${t('Proyección')}</li></ul>
+        <div class="grafico-ahorro" data-grafico-ahorro>${grafico}</div>
+        <p class="ayuda">${t('La línea llena es lo que valía tu cajón 🍌 al cierre de cada mes. La punteada suma, a fin de cada mes, ese % de lo que te sobra (un mes en que falta no suma). Mové la barra para cambiarlo.')}</p>
       </div>`;
 
     if (cajon) {
@@ -577,7 +605,7 @@ export function montarMetricas(
         }
       </div>`;
     }
-    if (!premium) html += candado(['12 meses de ahorro proyectado', 'Tu ritmo de ahorro y cuánto juntás en un año']);
+    if (!premium) html += candado(['12 meses de cómo viene tu ahorro', 'Tu ritmo de ahorro y cuánto juntás en un año']);
     return html;
   };
 
@@ -647,6 +675,25 @@ export function montarMetricas(
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
         d.querySelector('.tipo-lista')?.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
     } else abiertos.delete(d.dataset.tipo);
+  };
+  // El % de ahorro: mientras se mueve, se rearman el número y el gráfico (no toda la pantalla,
+  // que se llevaría la barra que se está arrastrando); al soltar, se guarda.
+  caja.oninput = (e) => {
+    if (!e.target.matches('[data-pct-ahorro]')) return;
+    pct = Number(e.target.value);
+    const p = proyeccionAhorro();
+    caja.querySelector('[data-pct]').textContent = `${pct}%`;
+    const b = caja.querySelector('[data-meta-ahorro]');
+    b.textContent = plata(p.valorMeta);
+    b.classList.toggle('menos', p.valorMeta < 0);
+    caja.querySelector('[data-texto-ahorro]').textContent = textoHero();
+    const g = caja.querySelector('[data-grafico-ahorro]');
+    const scroll = g.querySelector('.grafico-scroll')?.scrollLeft ?? 0;
+    g.innerHTML = p.grafico;
+    g.querySelector('.grafico-scroll').scrollLeft = scroll;
+  };
+  caja.onchange = (e) => {
+    if (e.target.matches('[data-pct-ahorro]')) guardarPct(pct);
   };
   caja.onkeydown = (e) => {
     if (e.key === 'Enter' && e.target.matches('[data-cat]')) e.target.click();
