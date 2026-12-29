@@ -715,7 +715,13 @@ function pintar(direccion = 0) {
   // Para atrás solo si hay algo que ver: algún gasto que empezó antes de este mes.
   $('mes-anterior').disabled = estado.mesVisto === mesActual && !d.gastos.some((g) => g.mesInicio < mesActual);
 
-  const animo = animoPara(r.balance, d.perfil.ingresoMensual?.monto ?? 0);
+  // Fede (29/12): el saldo es el mismo en todos los meses, el de hoy. Un mes futuro no
+  // arrastra lo que sobraría de los anteriores (no se asume ahorro): su balance es el saldo
+  // de hoy más el ingreso de ese mes menos sus gastos. El acumulado queda para Métricas.
+  const esActual = estado.mesVisto === mesActual;
+  const saldoHoy = esActual ? r.inicio : resumenDelMes(d, hoy, mesActual).inicio;
+  const grande = saldoHoy + r.ingreso - r.totalPendiente;
+  const animo = animoPara(grande, d.perfil.ingresoMensual?.monto ?? 0);
   const premium = esPremium();
   $('mono').innerHTML = svgMono(animo, premium);
   $('sello-premium').hidden = !premium;
@@ -726,13 +732,9 @@ function pintar(direccion = 0) {
   $('tarjeta-balance').dataset.animo = animo;
   // Fede (2/11): el balance es lo que tenés en las cuentas menos los gastos, y ya. Lo que
   // sobró de meses anteriores ya está en el saldo: no se muestra aparte.
-  // En un mes futuro (Fede, 2/11) el balance del mes es ingreso menos gastos de ese mes, y
-  // abajo el acumulado: con lo que arrancás más ese balance (lo que quedaría a fin de mes).
-  const esActual = estado.mesVisto === mesActual;
-  const grande = esActual ? r.balance : r.ingreso - r.totalPendiente;
   animarNumero($('balance'), estado.balanceMostrado, grande);
   estado.balanceMostrado = grande;
-  $('linea-acumulado').textContent = esActual ? '' : t('Acumulado: {monto}', { monto: plata(r.balance) });
+  $('linea-acumulado').textContent = '';
   $('ahorrar-mes').hidden = !esActual || r.balance <= 0;
   // Cuánto vengo gastando (Fede, 19/12): siempre a la vista en el mes en curso.
   $('linea-gastado').hidden = !esActual;
@@ -741,17 +743,17 @@ function pintar(direccion = 0) {
   // Mismo mes que antes: los números cuentan desde el valor anterior (se nota el impacto).
   const previo = estado.resumenMostrado?.mes === r.mes ? estado.resumenMostrado : r;
   $('resumen').innerHTML = `
-    <button class="celda" id="celda-saldo" ${esActual ? '' : 'disabled'}><p class="etiqueta">${!esActual ? t('Arrancás con') : hayCuentas() ? t('Saldo · {n} 💳', { n: cuentas().length + 1 }) : t('Saldo hoy ✎')}</p><p id="valor-saldo"></p></button>
+    <button class="celda" id="celda-saldo"><p class="etiqueta">${hayCuentas() ? t('Saldo · {n} 💳', { n: cuentas().length + 1 }) : t('Saldo hoy ✎')}</p><p id="valor-saldo"></p></button>
     <button class="celda" id="celda-ingreso" ${esActual ? '' : 'disabled'}><p class="etiqueta">${esActual ? t('Ingreso ＋') : t('Ingreso')}</p><p class="mas">+${plata(r.ingreso)}</p></button>
     <div class="celda" id="celda-gastar"><p class="etiqueta">${t('Por gastar')}</p><p class="menos" id="valor-gastar"></p></div>`;
   // Fede (3/11): tocar el saldo abre primero "Tu plata" (corregir saldo o sueldo).
   $('celda-saldo').addEventListener('click', () => (sonar('toque'), abrirPlata()));
   $('celda-ingreso').addEventListener('click', abrirIngreso);
-  animarNumero($('valor-saldo'), previo.inicio, r.inicio, plata, 900);
+  animarNumero($('valor-saldo'), previo.saldo ?? saldoHoy, saldoHoy, plata, 900);
   animarNumero($('valor-gastar'), previo.totalPendiente, r.totalPendiente, (c) => `−${plata(c)}`, 900);
-  if (previo.inicio !== r.inicio) golpe($('valor-saldo'));
+  if (previo.saldo != null && previo.saldo !== saldoHoy) golpe($('valor-saldo'));
   if (previo.totalPendiente !== r.totalPendiente) golpe($('valor-gastar'));
-  estado.resumenMostrado = { mes: r.mes, inicio: r.inicio, totalPendiente: r.totalPendiente };
+  estado.resumenMostrado = { mes: r.mes, saldo: saldoHoy, totalPendiente: r.totalPendiente };
 
   const ingreso = d.perfil.ingresoMensual;
   const cobrar = esActual && ingreso && d.perfil.ingresoCobradoMes !== mesActual && hoy.getDate() >= ingreso.diaCobro;

@@ -480,7 +480,7 @@ export function montarMetricas(
         }</p>
         <p class="ayuda">${
           acumular.gastos
-            ? t('Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando (es el "Acumulado" del inicio). No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.')
+            ? t('Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando. No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.')
             : t('Rojo: lo que gastás (o tenés anotado) en el mes. Verde: lo que te sobra ese mes, lo que entra menos lo que sale; si falta, va para abajo. Así ves cómo cambia la relación entre lo que ganás y lo que gastás. De los meses pasados, más claros, solo se ve lo gastado. Tocá un mes para verlo.')
         }</p>
       </div>

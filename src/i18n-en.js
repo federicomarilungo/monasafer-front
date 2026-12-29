@@ -42,7 +42,6 @@ export const EN = {
   'Premium apagado. Volvés a tener los usos de regalo.': 'Premium is off. Your free uses are back.',
   hoy: 'today',
   'Saldo hoy ✎': 'Balance today ✎',
-  'Arrancás con': 'You start with',
   Ingreso: 'Income',
   'Por gastar': 'To spend',
   '¿Ya cobraste los {monto} de este mes? Tocá para sumarlos al saldo 🍌':
@@ -708,7 +707,6 @@ export const EN = {
   'pagado ✓': 'paid ✓',
   'En este mes no hubo gastos cargados.': 'No expenses were logged this month.',
   'Con Premium ves todos tus meses anteriores, sin límite 📅': 'With Premium you can see all your previous months, no limit 📅',
-  'Acumulado: {monto}': 'Running total: {monto}',
   'Es la moneda de tus gastos y del balance.': 'This is the currency of your expenses and balance.',
   '¿Seguro? {monto} dejan de contar': 'Sure? {monto} will stop counting',
   // Grupos de gastos (la Visa)
@@ -762,7 +760,7 @@ export const EN = {
   'Lo que sobra en el mes': 'What’s left that month',
   'Te sobra': 'Left over',
   'Te quedaría a fin de mes': 'You’d have at month end',
-  'Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando (es el "Acumulado" del inicio). No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.': 'Green: what you’d have in your account at the end of each month if what’s left keeps adding up (the "Running total" on the home screen). It’s not savings: we don’t know what you’ll do with that money. Savings are what you move to the drawer 🍌.',
+  'Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando. No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.': 'Green: what you’d have in your account at the end of each month if what’s left keeps adding up. It’s not savings: we don’t know what you’ll do with that money. Savings are what you move to the drawer 🍌.',
   'Rojo: lo que gastás (o tenés anotado) en el mes. Verde: lo que te sobra ese mes, lo que entra menos lo que sale; si falta, va para abajo. Así ves cómo cambia la relación entre lo que ganás y lo que gastás. De los meses pasados, más claros, solo se ve lo gastado. Tocá un mes para verlo.': 'Red: what you spend (or have planned) that month. Green: what’s left that month, money in minus money out; if you’re short, it goes below the line. This shows how your income and expenses compare over time. Past months, lighter, only show what you spent. Tap a month to see it.',
   'En {mes} podrías tener ahorrado': 'In {mes} you could have saved',
   'Si pasás al cajón todo lo que te sobra.': 'If you move everything left over to the drawer.',
