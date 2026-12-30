@@ -830,8 +830,8 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .pasar-cuenta { margin: 8px 0; }
 .pasar-cuenta summary { font-weight: 800; cursor: pointer; padding: 6px 0; color: var(--selva); }
 
-/* Mes pasado (solo para mirar): sin saldo ni ingreso. */
-.viendo-pasado #resumen, .viendo-pasado #aviso-cobro { display: none; }
+/* Mes pasado (solo para mirar): sin balance, saldo ni ingreso; solo la franja de lo gastado (Fede, 30/12). */
+.viendo-pasado #tarjeta-balance, .viendo-pasado #resumen, .viendo-pasado #aviso-cobro { display: none; }
 .gasto.solo-lectura { cursor: default; }
 
 /* ---- Grupos de gastos (la Visa, Fede 2/11) ---- */

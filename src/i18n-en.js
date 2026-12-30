@@ -703,6 +703,7 @@ export const EN = {
   '⚠️ Lo cargás en {mes}, no en el mes en curso': '⚠️ This goes in {mes}, not this month',
   '📅 Lo cargás en {mes} (mes en curso)': '📅 This goes in {mes} (this month)',
   'Pasarlo a {mes}': 'Move it to {mes}',
+  '🧾 Gastaste {monto} en {mes}': '🧾 You spent {monto} in {mes}',
   'Buscando ese mes… 🔎': 'Looking up that month… 🔎',
   'Lo que sobró ese mes ya está en tu saldo 🐒': 'Whatever was left that month is already in your balance 🐒',
   'pagado ✓': 'paid ✓',

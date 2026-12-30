@@ -889,8 +889,8 @@ async function pintarPasado(direccion) {
   $('pantalla-app').classList.add('viendo-pasado');
   $('titulo-mes').textContent = nombreMes(mes);
   pintarOtroMes();
-  $('etiqueta-balance').textContent = t('Gastaste');
-  $('linea-gastado').hidden = true;
+  // Fede (30/12): en un mes pasado no va la tarjeta del balance; va la franja de lo gastado.
+  $('linea-gastado').hidden = false;
   $('linea-acumulado').textContent = '';
   $('ahorrar-mes').hidden = true;
   $('aviso-cobro').hidden = true;
@@ -899,7 +899,7 @@ async function pintarPasado(direccion) {
   let h = estado.pasados[mes];
   if (!h) {
     $('mes-anterior').disabled = true;
-    $('frase').textContent = t('Buscando ese mes… 🔎');
+    $('linea-gastado').textContent = t('Buscando ese mes… 🔎');
     try {
       h = await mesPasado(mes);
     } catch (err) {
@@ -915,9 +915,7 @@ async function pintarPasado(direccion) {
   }
   // En la demo no hay Premium: se frena en el tope gratis.
   $('mes-anterior').disabled = !h.hayAntes || (estado.modo !== 'real' && mes <= sumarMeses(mesActual, -MESES_ATRAS_GRATIS));
-  animarNumero($('balance'), estado.balanceMostrado, h.total);
-  estado.balanceMostrado = h.total;
-  $('frase').textContent = t('Lo que sobró ese mes ya está en tu saldo 🐒');
+  $('linea-gastado').textContent = t('🧾 Gastaste {monto} en {mes}', { monto: plata(h.total), mes: soloMes(mes) });
   estado.filas = [];
   const lista = $('gastos');
   lista.replaceChildren(...h.gastos.map(filaPasada));
