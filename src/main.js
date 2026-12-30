@@ -1,7 +1,8 @@
 import './estilos.css';
 import { historial, ingresoDelMes, mesDe, montoBase, partirBalance, resumenDelMes, sumarMeses, vigente } from './motor.js';
 import { animoPara, cosquillas, frases, svgMono } from './mono.js';
-import { datosDemo } from './demo.js';
+import { datosDemo, movimientosDemo } from './demo.js';
+import { lineasGastadas, pintarResumenMes } from './resumen-mes.js';
 import { mostrarBotonGoogle, olvidarGoogle } from './google.js';
 import { unaVez } from './ocupado.js';
 import { api, ErrorApi, guardarToken, hayToken } from './api.js';
@@ -218,6 +219,7 @@ function entrarApp() {
   configurarMoneda(estado.perfil?.moneda ?? 'USD');
   estado.mesVisto = mesActual;
   estado.pasados = {};
+  estado.movimientosPasados = {};
   chat.length = 0;
   cargarCajon();
   const nuevo = estado.modo === 'real' && estado.datos.gastos.length === 0 && estado.datos.perfil.saldo === 0 && !estado.datos.perfil.ingresoMensual;
@@ -261,6 +263,7 @@ async function cargar() {
   await sumarCuentas(datos, perfil);
   estado.datos = datos;
   estado.pasados = {};
+  estado.movimientosPasados = {};
   if (perfil.idioma && perfil.idioma !== idiomaActual()) {
     cambiarIdioma(perfil.idioma);
     pintarIdioma();
@@ -933,6 +936,40 @@ async function pintarPasado(direccion) {
     }
   }
 }
+
+/**
+ * Resumen de lo gastado en el mes que se mira (Fede, 30/12): se abre al tocar la franja de
+ * "Llevás gastado" o "Gastaste". Los montos ya están (resumen del motor o el mes pasado
+ * traído); los días se piden aparte y la hoja se repinta cuando llegan.
+ */
+async function abrirResumenMes() {
+  const mes = estado.mesVisto;
+  const esActual = mes === mesActual;
+  const h = esActual ? null : estado.pasados[mes];
+  if (!esActual && !h) return;
+  const lineas = esActual ? lineasGastadas(resumenDelMes(estado.datos, hoy, mes).gastos) : h.gastos.filter((l) => l.monto > 0);
+  const base = { mes, lineas, hoy: esActual ? hoy.getDate() : null };
+  const caja = $('resumen-mes');
+  $('titulo-resumen-mes').textContent = t('🧾 Tus gastos de {mes}', { mes: mes.slice(0, 4) === mesActual.slice(0, 4) ? soloMes(mes) : mesEnFrase(mes) });
+  let movs = esActual ? null : estado.movimientosPasados?.[mes];
+  pintarResumenMes(caja, { ...base, movimientos: movs, cargando: !movs });
+  $('hoja-resumen-mes').showModal();
+  caja.parentElement.scrollTop = 0;
+  if (movs) return;
+  try {
+    movs = estado.modo === 'real' ? (await api('GET', `/movimientos?mes=${mes}`)).movimientos : movimientosDemo(estado.datos, mes, hoy);
+    if (!esActual) estado.movimientosPasados = { ...estado.movimientosPasados, [mes]: movs };
+  } catch {
+    movs = null;
+  }
+  if (!$('hoja-resumen-mes').open || estado.mesVisto !== mes) return;
+  pintarResumenMes(caja, { ...base, movimientos: movs, cargando: false });
+}
+$('linea-gastado').addEventListener('click', () => {
+  if ($('linea-gastado').textContent === t('Buscando ese mes… 🔎')) return;
+  sonar('toque');
+  abrirResumenMes();
+});
 
 /** Fila de un mes pasado: solo para mirar (sin data-fila, el click no abre nada). */
 function filaPasada(l) {

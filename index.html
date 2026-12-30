@@ -85,7 +85,7 @@
           </div>
         </section>
 
-        <p class="linea-gastado" id="linea-gastado" hidden></p>
+        <button type="button" class="linea-gastado" id="linea-gastado" hidden></button>
         <section class="resumen" id="resumen"></section>
         <button class="aviso-cobro" id="aviso-cobro" type="button" hidden></button>
       </div>
@@ -428,6 +428,14 @@
           <button type="button" class="boton" data-cerrar data-t>Cancelar</button>
           <button type="submit" class="boton principal" data-t>Guardar</button>
         </div>
+      </form>
+    </dialog>
+
+    <!-- Hoja: resumen de lo gastado en un mes (Fede, 30/12) -->
+    <dialog autofocus class="hoja hoja-resumen-mes" id="hoja-resumen-mes" aria-labelledby="titulo-resumen-mes">
+      <form method="dialog">
+        <div class="titulo-hoja"><h3 id="titulo-resumen-mes"></h3><button type="button" class="chip" data-cerrar data-t>Cerrar</button></div>
+        <div id="resumen-mes"></div>
       </form>
     </dialog>
 
