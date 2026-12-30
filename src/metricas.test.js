@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ahorroHistorico, ahorroProyectado, armarMeses, categoriaDe, guardadoPorMes, lineasPorTipo, porCategoria, porTipo, ritmoDeAhorro, sobraPorMes } from './metricas.js';
+import { ahorroHistorico, ahorroProyectado, armarMeses, ritmoReciente, categoriaDe, guardadoPorMes, lineasPorTipo, porCategoria, porTipo, ritmoDeAhorro, sobraPorMes } from './metricas.js';
 import { datosDemo } from './demo.js';
 
 const hoy = new Date(2026, 9, 15);
@@ -108,12 +108,20 @@ test('lo que sobra: sin acumular, ingreso menos gastos del mes; acumulando, el b
   assert.equal(junto[5], junto[4] + suelto[5]);
 });
 
-test('ahorro proyectado: el cajón de hoy más el % del balance de cada mes; nunca baja', () => {
-  // El balance ya arrastra los meses previos: no se suma entre sí.
-  assert.deepEqual(ahorroProyectado([1000, 3000, 2000], 50000, 50), [50500, 51500, 51500]);
-  // Balance negativo: no se ahorra, la línea queda plana.
-  assert.deepEqual(ahorroProyectado([-3000, -1000], 50000, 100), [50000, 50000]);
-  assert.deepEqual(ahorroProyectado([1000, 1000], 50000, 0), [50000, 50000]);
+test('ahorro proyectado: cajón de hoy + lo que venís ahorrando por mes + el % del balance', () => {
+  const r = ahorroProyectado([1000, -3000, 2000], 50000, 50, -200);
+  assert.deepEqual(r.map((m) => m.total), [50300, 49600, 50400]);
+  // Balance negativo: esa parte no suma; lo que venís ahorrando sí resta.
+  assert.deepEqual(r[1], { total: 49600, porRitmo: -400, delBalance: 0, balance: -3000 });
+});
+
+test('ritmo reciente: promedio de los últimos meses, con negativos, sin el primer mes del cajón', () => {
+  const movs = [{ tipo: 'ingreso', mes: '2026-09' }, { tipo: 'ahorro', mes: '2026-11' }];
+  const meses = ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+  const r = ritmoReciente(movs, meses, [0, 900000, 0, 6000, -9000]);
+  assert.deepEqual(r.meses.map((m) => m.mes), ['2026-10', '2026-11', '2026-12']);
+  assert.equal(r.promedio, -1000);
+  assert.deepEqual(ritmoReciente([], meses, [0, 0, 0, 0, 0]), { promedio: 0, meses: [] });
 });
 
 test('ahorro histórico: lo que valía el cajón al cierre de cada mes pasado', () => {

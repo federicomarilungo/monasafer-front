@@ -158,14 +158,28 @@ export function sobraPorMes(datos, meses, acumular) {
 }
 
 /**
- * Ahorro proyectado (Fede, 29/12/2026): lo que hay hoy en el cajón más `pct`% del balance
- * estimado de cada mes que viene. El balance del motor ya arrastra los meses previos, así
- * que no se suman entre sí. Si el balance es negativo no se ahorra nada, y lo ahorrado no
- * baja: la línea va plana o sube, nunca cae.
+ * Lo que entró al cajón por mes en los últimos meses (Fede, 30/12/2026): el promedio de los
+ * últimos `n` meses hasta el actual, con lo que salió en negativo. No cuenta el primer mes
+ * en que se usó el cajón (ahí se carga de golpe lo que ya había) ni los de antes.
  */
-export function ahorroProyectado(balances, enCajon, pct) {
-  let tope = enCajon;
-  return balances.map((b) => (tope = Math.max(tope, enCajon + Math.round((Math.max(0, b ?? 0) * pct) / 100))));
+export function ritmoReciente(movimientos, meses, guardado, n = 3) {
+  const primero = movimientos.reduce((a, m) => (m.tipo !== 'traspaso' && (!a || m.mes < a) ? m.mes : a), null);
+  const vistos = primero ? meses.map((mes, i) => ({ mes, valor: guardado[i] })).filter((m) => m.mes > primero).slice(-n) : [];
+  return { promedio: promedioDe(vistos.map((m) => m.valor)), meses: vistos };
+}
+
+/**
+ * Ahorro proyectado (Fede, 29 y 30/12/2026): a fin de cada mes que viene, el cajón de hoy más
+ * lo que venís ahorrando por mes (`ritmo`, puede ser negativo) por los meses que pasan, más
+ * `pct`% del balance estimado de ese mes (el del motor, que ya arrastra los meses previos;
+ * si da negativo no suma). Devuelve cada mes con sus partes para explicarlo.
+ */
+export function ahorroProyectado(balances, enCajon, pct, ritmo = 0) {
+  return balances.map((b, i) => {
+    const porRitmo = ritmo * (i + 1);
+    const delBalance = Math.round((Math.max(0, b ?? 0) * pct) / 100);
+    return { total: enCajon + porRitmo + delBalance, porRitmo, delBalance, balance: b };
+  });
 }
 
 /**
@@ -297,14 +311,15 @@ const botonAcumular = (cual, prendido, texto) =>
  * (el mes actual) es cómo venía, llena; de ahí en adelante, la proyección, punteada.
  */
 function linea(meses, valores, actual, desde = 0) {
-  const paso = 40;
+  // Cada punto lleva su valor (Fede, 30/12/2026): más lugar entre meses para que entren.
+  const paso = 54;
   const ancho = Math.max(320, meses.length * paso);
-  const alto = 160;
-  const margen = 18;
+  const alto = 170;
+  const margen = 24;
   const min = Math.min(0, ...valores);
   const max = Math.max(1, ...valores);
   const y = (v) => margen + ((max - v) / (max - min || 1)) * (alto - margen * 2 - 12);
-  const x = (i) => (meses.length === 1 ? ancho / 2 : 16 + (i * (ancho - 32)) / (meses.length - 1));
+  const x = (i) => (meses.length === 1 ? ancho / 2 : 26 + (i * (ancho - 52)) / (meses.length - 1));
   const puntosDe = (vs) => vs.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
   const puntos = puntosDe(valores);
   const cero = y(0);
@@ -315,15 +330,15 @@ function linea(meses, valores, actual, desde = 0) {
     .map(
       (v, i) => `<g><rect class="toque" x="${(x(i) - paso / 2).toFixed(1)}" y="0" width="${paso}" height="${alto}"><title>${esc(`${nombreMes(meses[i].mes)}: ${plata(v)}`)}</title></rect>
         <circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i > hasta ? 3 : 4}" class="${i > hasta ? 'ideal ' : ''}${v < 0 ? 'neg' : 'pos'}"/>
+        <text x="${x(i).toFixed(1)}" y="${(y(v) - 9).toFixed(1)}" text-anchor="middle" class="valor${i > hasta ? ' ideal' : ''}">${esc(corta(v))}</text>
         <text x="${x(i).toFixed(1)}" y="${alto - 2}" text-anchor="middle" class="${meses[i].mes === actual ? 'hoy' : ''}">${esc(corto(meses[i].mes))}</text></g>`,
     )
     .join('');
-  const etiqueta = `<text x="${x(ultimo).toFixed(1)}" y="${(y(valores[ultimo]) - 9).toFixed(1)}" text-anchor="end" class="valor${ultimo > hasta ? ' ideal' : ''}">${esc(corta(valores[ultimo]))}</text>`;
   const llena = hasta > 0 ? `<polyline points="${puntos.slice(0, hasta + 1).join(' ')}" class="trazo"/>` : '';
   const punteada = ultimo > hasta ? `<polyline points="${puntos.slice(hasta).join(' ')}" class="trazo-ideal"/>` : '';
   return `<div class="grafico-scroll" data-hoy-x="${x(hasta).toFixed(1)}"><svg class="grafico linea" viewBox="0 0 ${ancho} ${alto}" style="min-width:${ancho}px" role="img">
     <line x1="0" x2="${ancho}" y1="${cero.toFixed(1)}" y2="${cero.toFixed(1)}" class="eje"/>
-    <path d="${area}" class="area"/>${llena}${punteada}${marcas}${etiqueta}</svg></div>`;
+    <path d="${area}" class="area"/>${llena}${punteada}${marcas}</svg></div>`;
 }
 
 function filasCategorias(cats, total, premium, catElegida) {
@@ -530,17 +545,40 @@ export function montarMetricas(
     const guardado = cajon ? guardadoPorMes(cajon.movimientos, mesesHastaHoy) : [];
     const enCajon = cajon?.enCuenta ?? 0;
     const historico = ahorroHistorico(guardado, enCajon);
+    const reciente = cajon ? ritmoReciente(cajon.movimientos, mesesHastaHoy, guardado) : { promedio: 0, meses: [] };
     // El mes actual es lo que hay hoy (llena); la punteada son los meses que vienen.
-    const proy = ahorroProyectado(futuros.slice(1).map((m) => m.balance), enCajon, pct);
+    const proy = ahorroProyectado(futuros.slice(1).map((m) => m.balance), enCajon, pct, reciente.promedio);
     const pasadosVistos = hastaHoy.slice(0, historico.length);
+    const meta = futuros[futuros.length - 1];
+    const ultimo = proy[proy.length - 1];
+    const firma = (v) => `${v < 0 ? '−' : '+'} ${plata(Math.abs(v))}`;
+    const lista = reciente.meses.map((m) => `${nombreMes(m.mes).slice(0, 3).toLowerCase()} ${firma(m.valor)}`).join(', ');
+    const general = `<p class="ayuda">${t('La línea llena es lo que valía tu cajón 🍌 al cierre de cada mes. La punteada es la proyección. Mové la barra para cambiar qué parte del balance guardás.')}</p>`;
+    const explica = ultimo
+      ? `<p class="ayuda">${t('Lo que venís ahorrando: {ritmo} por mes, el promedio de lo que entró (o salió) del cajón en los últimos meses ({lista}).', {
+          ritmo: `<b class="${reciente.promedio < 0 ? 'menos' : 'mas'}">${firma(reciente.promedio)}</b>`,
+          lista: lista || t('todavía no hay meses para mirar'),
+        })}</p>
+        <p class="ayuda cuenta-ahorro">${t('Cómo sale {mes}: tu cajón hoy {cajon} {ritmo} ({n} meses de lo que venís ahorrando) {balance} (el {pct}% del balance estimado de {mes}, {estimado}{nada}) = {total}.', {
+          mes: nombreMes(meta.mes).toLowerCase(),
+          cajon: `<b>${plata(enCajon)}</b>`,
+          ritmo: `<b>${firma(ultimo.porRitmo)}</b>`,
+          n: proy.length,
+          balance: `<b>${firma(ultimo.delBalance)}</b>`,
+          pct,
+          estimado: plata(ultimo.balance),
+          nada: ultimo.balance < 0 ? t(': negativo, no suma') : '',
+          total: `<b class="${ultimo.total < 0 ? 'menos' : 'mas'}">${plata(ultimo.total)}</b>`,
+        })}</p>`
+      : '';
     return {
       guardado,
-      meta: futuros[futuros.length - 1],
-      valorMeta: proy.length ? proy[proy.length - 1] : enCajon,
-      grafico: linea([...pasadosVistos, ...futuros], [...historico, enCajon, ...proy], actual, historico.length),
+      meta,
+      valorMeta: ultimo ? ultimo.total : enCajon,
+      grafico: `${linea([...pasadosVistos, ...futuros], [...historico, enCajon, ...proy.map((p) => p.total)], actual, historico.length)}${general}${explica}`,
     };
   };
-  const textoHero = () => t('Con tu cajón de hoy y guardando el {pct}% del balance estimado.', { pct });
+  const textoHero = () => t('Con tu cajón de hoy, lo que venís ahorrando por mes y el {pct}% del balance estimado.', { pct });
 
   const ahorrosHtml = () => {
     const delActual = futuros[0];
@@ -570,7 +608,6 @@ export function montarMetricas(
           <input type="range" min="0" max="100" step="5" value="${pct}" data-pct-ahorro aria-label="${esc(t('Guardo del balance'))}"></label>
         <ul class="leyenda leyenda-dobles"><li><i class="l-real"></i>${t('Cómo viene tu cajón')}</li><li><i class="l-ideal"></i>${t('Proyección')}</li></ul>
         <div class="grafico-ahorro" data-grafico-ahorro>${grafico}</div>
-        <p class="ayuda">${t('La línea llena es lo que valía tu cajón 🍌 al cierre de cada mes. La punteada es tu cajón de hoy más ese % del balance estimado de cada mes (si el balance da negativo, no suma). Mové la barra para cambiarlo.')}</p>
       </div>`;
 
     if (cajon) {
