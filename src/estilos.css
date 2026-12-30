@@ -814,8 +814,16 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .comentario-campos[hidden] { display: none; }
 .boton-mejora { display: block; margin: 8px auto 96px; }
 
-/* Te entró plata: el sueldo de un toque y los ingresos extra del mes */
-.cobro-sueldo { width: 100%; margin-bottom: 12px; }
+/* Tu ingreso: lo que falta cobrar este mes, el sueldo de siempre y los ingresos extra */
+.bloque-ingreso { display: grid; gap: 10px; border: 2px solid var(--borde); border-radius: 18px; padding: 12px 14px; margin-bottom: 12px; }
+.bloque-ingreso > .etiqueta { margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--suave); }
+.falta-cobrar { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.falta-cobrar b { color: var(--selva); }
+.botones-cobro { display: flex; gap: 8px; }
+.botones-cobro .boton { flex: 1; }
+.botones-cobro .boton[hidden] { display: none; }
+.fila-sueldo { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; font: inherit; font-size: 0.9rem; text-align: left; color: var(--texto); background: none; border: 0; border-top: 2px dashed var(--borde); padding: 10px 0 0; cursor: pointer; }
+.fila-sueldo b { color: var(--selva); }
 .ingresos-extra li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ingresos-extra .quitar { font: inherit; background: none; border: 0; color: var(--suave); cursor: pointer; padding: 4px 8px; }
 

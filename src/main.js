@@ -422,6 +422,12 @@ const acciones = {
       // `saldo` es el de la cuenta principal; las otras cuentas se suman aparte.
       (d) => Object.assign(d.perfil, { saldo: saldo + (d.enOtras ?? 0), ingresoMensual }),
     ),
+  /** El sueldo de todos los meses (null: no cobra uno fijo). */
+  guardarSueldo: (ingresoMensual) =>
+    ejecutar(
+      () => api('PATCH', '/perfil', { ingresoMensual }),
+      (d) => Object.assign(d.perfil, { ingresoMensual }),
+    ),
   /** Ingreso extra en cualquier momento del mes; devuelve su id para el Deshacer. */
   // Con `cuentaId`, entra a esa cuenta: `cantidad` en su moneda, `monto` en la de la persona.
   sumarIngreso: async (monto, detalle, cuentaId = null, cantidad = null) => {
@@ -2090,12 +2096,20 @@ function pintarIngresos() {
   const sueldo = $('boton-cobrar-sueldo');
   const aCobrar = ingresoDelMes(p, mesActual);
   sueldo.hidden = !aCobrar;
-  if (!sueldo.hidden) sueldo.textContent = t(p.ingresoCobradoMes === mesActual ? '💰 Ya me entró: +{monto}' : '💰 Ya cobré mi sueldo: +{monto}', { monto: plata(aCobrar) });
   // Lo que falta cobrar este mes se cambia como un gasto (Fede, 29/12): cobrado queda en 0 y
   // se puede cargar otro que todavía va a entrar.
-  $('boton-ingreso-este-mes').textContent = aCobrar
-    ? t('✏️ Cambiar lo que vas a cobrar este mes ({monto})', { monto: plata(aCobrar) })
-    : t('✏️ Anotar un ingreso que va a entrar este mes');
+  const falta = $('falta-cobrar');
+  if (aCobrar) {
+    falta.textContent = `${t('Te falta cobrar')} `;
+    const b = document.createElement('b');
+    b.textContent = plata(aCobrar);
+    falta.append(b);
+  } else falta.textContent = p.ingresoCobradoMes === mesActual ? t('✅ Ya cobraste lo de este mes') : t('No esperás ningún ingreso este mes');
+  $('boton-ingreso-este-mes').textContent = aCobrar ? t('✏️ Cambiar') : t('＋ Va a entrar más');
+  // El sueldo de todos los meses (Fede, 30/12: antes estaba en "Tu plata").
+  $('texto-sueldo').textContent = p.ingresoMensual
+    ? t('🗓️ Todos los meses: {monto}, el día {dia}', { monto: plata(p.ingresoMensual.monto), dia: p.ingresoMensual.diaCobro })
+    : t('🗓️ ¿Cobrás un sueldo todos los meses? Anotalo');
   const lista = (estado.datos.ingresosExtra ?? []).filter((i) => i.mes === mesActual);
   $('lista-ingresos').replaceChildren(
     ...lista.map((i) => {
@@ -2255,15 +2269,38 @@ $('form-ingreso').addEventListener('submit', unaVez(async (e) => {
   }
 }));
 
-$('boton-corregir-plata').addEventListener('click', () => {
+// El sueldo de todos los meses y su día de cobro (Fede, 30/12): se edita desde Ingreso.
+$('boton-sueldo').addEventListener('click', () => {
+  sonar('toque');
+  const p = estado.datos.perfil;
+  const f = $('form-sueldo');
+  mostrarError('error-sueldo', null);
+  f.ingreso.value = p.ingresoMensual ? paraEditar(p.ingresoMensual.monto) : '';
+  f.dia.value = p.ingresoMensual?.diaCobro ?? '';
   $('hoja-ingreso').close();
-  abrirPlata();
+  $('hoja-sueldo').showModal();
 });
+
+$('form-sueldo').addEventListener('submit', unaVez(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const monto = f.ingreso.value.trim() ? centavos(f.ingreso.value) : 0;
+  if (monto === null) return mostrarError('error-sueldo', t('Ingreso inválido'));
+  const dia = Math.min(31, Math.max(1, Math.round(Number(f.dia.value || 1)) || 1));
+  try {
+    await acciones.guardarSueldo(monto ? { monto, diaCobro: dia } : null);
+    $('hoja-sueldo').close();
+    sonar('pop');
+  } catch (err) {
+    mostrarError('error-sueldo', err.message);
+  }
+}));
+// Al cerrar (guardado o no) vuelve a Ingreso, que es de donde vino.
+$('hoja-sueldo').addEventListener('close', () => abrirIngreso());
 
 // Saldo e ingreso
 function abrirPlata() {
   const f = $('form-plata');
-  const p = estado.datos.perfil;
   mostrarError('error-plata', null);
   f.saldo.value = paraEditar(saldoPrincipal());
   // Con varias cuentas, el saldo se corrige en cada una.
@@ -2274,8 +2311,6 @@ function abrirPlata() {
   $('mover-principal').hidden = hayCuentas();
   if (hayCuentas()) pintarListaCuentas($('cuentas-plata'), (id) => volverAPlata(() => abrirMover(id)));
   else $('cuentas-plata').replaceChildren();
-  f.ingreso.value = p.ingresoMensual ? paraEditar(p.ingresoMensual.monto) : '';
-  f.dia.value = p.ingresoMensual?.diaCobro ?? '';
   $('hoja-plata').showModal();
 }
 
@@ -2284,11 +2319,8 @@ $('form-plata').addEventListener('submit', unaVez(async (e) => {
   const f = e.target;
   const saldo = hayCuentas() ? saldoPrincipal() : centavos(f.saldo.value, true);
   if (saldo === null) return mostrarError('error-plata', t('Poné tu saldo'));
-  const ingreso = f.ingreso.value.trim() ? centavos(f.ingreso.value) : 0;
-  if (ingreso === null) return mostrarError('error-plata', t('Ingreso inválido'));
-  const dia = Number(f.dia.value || 1);
   try {
-    await acciones.guardarPlata(saldo, ingreso ? { monto: ingreso, diaCobro: Math.min(31, Math.max(1, dia)) } : null);
+    await acciones.guardarPlata(saldo, estado.datos.perfil.ingresoMensual ?? null);
     $('hoja-plata').close();
     sonar('pop');
   } catch (err) {
