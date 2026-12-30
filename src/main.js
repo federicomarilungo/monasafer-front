@@ -718,7 +718,8 @@ function pintar(direccion = 0) {
   if (estado.mesVisto < mesActual) return pintarPasado(direccion);
   $('pantalla-app').classList.remove('viendo-pasado');
   $('vacio-pasado').hidden = true;
-  $('etiqueta-balance').textContent = t('Balance del mes');
+  // Fede (30/12): un mes futuro es una estimación.
+  $('etiqueta-balance').textContent = estado.mesVisto === mesActual ? t('Balance del mes') : t('Balance estimado');
   const d = estado.datos;
   const r = resumenDelMes(d, hoy, estado.mesVisto);
   $('titulo-mes').textContent = estado.mesVisto === mesActual ? `${nombreMes(estado.mesVisto)} · ${t('hoy')}` : nombreMes(estado.mesVisto);

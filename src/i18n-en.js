@@ -578,6 +578,7 @@ export const EN = {
   Viaje: 'Trip',
   'Volvió a la cuenta': 'Back to the account',
   'Balance del mes': "This month's balance",
+  'Balance estimado': 'Estimated balance',
   'Acumulado de meses anteriores': 'Saved up from previous months',
   'Venís con': 'You start with',
   'Te sobra a fin de mes: {monto}': 'Left at the end of the month: {monto}',
