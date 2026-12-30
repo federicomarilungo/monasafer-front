@@ -753,6 +753,7 @@ export const EN = {
   'Con tu cajón de hoy y guardando el {pct}% del balance estimado.': 'With your drawer today and saving {pct}% of the estimated balance.',
   'Tu ahorro: cómo viene y los próximos 3 meses': 'Your savings: how it’s going and the next 3 months',
   'Guardo del balance': 'I save of the balance',
+  'Moneda': 'Currency',
   'Con tu cajón de hoy, lo que venís ahorrando por mes y el {pct}% del balance estimado.': 'With your drawer today, what you’ve been saving each month and {pct}% of the estimated balance.',
   'Lo que venís ahorrando: {ritmo} por mes, el promedio de lo que entró (o salió) del cajón en los últimos meses ({lista}).': 'What you’ve been saving: {ritmo} a month, the average of what went into (or out of) the drawer in recent months ({lista}).',
   'todavía no hay meses para mirar': 'no months to look at yet',

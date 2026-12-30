@@ -374,6 +374,10 @@ export async function resumenCajon() {
     total: bolsillos.reduce((s, b) => s + (b.valor ?? 0), 0),
     sinCotizar: bolsillos.filter((b) => b.valor === null).length,
     base: monedaBase(),
+    cuenta: monedaCuenta(),
+    // Pasa centavos de la moneda de la cuenta a la del cajón (null sin cotización), para ver
+    // los ahorros de Métricas como el cajón (Fede, 30/12/2026).
+    aBase: (c) => convertir(c, monedaCuenta(), monedaBase()),
     // El total en la moneda de la cuenta, para sumarlo con los balances (null sin cotización).
     get enCuenta() {
       return convertir(this.total, monedaBase(), monedaCuenta());

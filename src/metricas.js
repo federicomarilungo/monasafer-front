@@ -193,6 +193,24 @@ export function ahorroHistorico(guardado, enCajon) {
   return r;
 }
 
+// En qué moneda se ven los ahorros (Fede, 30/12/2026): 'cajon' (la del cajón de bananas, por
+// defecto) o 'cuenta' (la de los gastos). Se recuerda en este navegador.
+const CLAVE_MONEDA = 'monasafer.metricas.monedaAhorro';
+function leerMoneda() {
+  try {
+    return localStorage.getItem(CLAVE_MONEDA) === 'cuenta' ? 'cuenta' : 'cajon';
+  } catch {
+    return 'cajon';
+  }
+}
+function guardarMoneda(v) {
+  try {
+    localStorage.setItem(CLAVE_MONEDA, v);
+  } catch {
+    // Sin almacenamiento: vale para esta vez.
+  }
+}
+
 // El % de ahorro se recuerda en este navegador (si se puede).
 const CLAVE_PCT = 'monasafer.metricas.pctAhorro';
 function leerPct() {
@@ -232,7 +250,7 @@ const corta = (c) => new Intl.NumberFormat(locale(), { notation: 'compact', maxi
 const promedioDe = (vs) => (vs.length ? Math.round(vs.reduce((s, v) => s + v, 0) / vs.length) : 0);
 
 /** Barras verticales en SVG; negativos en rojo y para abajo. Cada barra se puede tocar. */
-function barras(meses, valores, { elegido, actual, promedio = null, tocable = true } = {}) {
+function barras(meses, valores, { elegido, actual, promedio = null, tocable = true, formato = plata } = {}) {
   const paso = 30;
   const ancho = Math.max(320, meses.length * paso);
   const anchoBarra = ancho / meses.length;
@@ -251,7 +269,7 @@ function barras(meses, valores, { elegido, actual, promedio = null, tocable = tr
       const clase = [v < 0 ? 'neg' : 'pos', m.pasado && 'pasado', m.mes === elegido && 'elegido'].filter(Boolean).join(' ');
       // El valor va escrito solo arriba del mes elegido: un número en cada barra no se lee.
       const valor = m.mes === elegido && v ? `<text x="${x}" y="${(v >= 0 ? y - 4 : y + h + 10).toFixed(1)}" text-anchor="middle" class="valor">${esc(corta(v))}</text>` : '';
-      return `<g${tocable ? ` data-mes="${m.mes}"` : ''}><rect class="toque" x="${i * anchoBarra}" y="0" width="${anchoBarra}" height="${alto}"><title>${esc(nombreMes(m.mes))}: ${plata(v)}</title></rect>
+      return `<g${tocable ? ` data-mes="${m.mes}"` : ''}><rect class="toque" x="${i * anchoBarra}" y="0" width="${anchoBarra}" height="${alto}"><title>${esc(nombreMes(m.mes))}: ${formato(v)}</title></rect>
         <rect x="${(x - grosor / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${grosor.toFixed(1)}" height="${h.toFixed(1)}" rx="4" class="${clase}"/>${valor}
         <text x="${x}" y="${alto - 2}" text-anchor="middle" class="${m.mes === actual ? 'hoy' : ''}">${esc(corto(m.mes))}</text></g>`;
     })
@@ -310,7 +328,7 @@ const botonAcumular = (cual, prendido, texto) =>
  * Línea con área para el ahorro: se lee como algo que crece (o se hunde). Hasta `desde`
  * (el mes actual) es cómo venía, llena; de ahí en adelante, la proyección, punteada.
  */
-function linea(meses, valores, actual, desde = 0) {
+function linea(meses, valores, actual, desde = 0, formato = plata) {
   // Cada punto lleva su valor (Fede, 30/12/2026): más lugar entre meses para que entren.
   const paso = 54;
   const ancho = Math.max(320, meses.length * paso);
@@ -328,7 +346,7 @@ function linea(meses, valores, actual, desde = 0) {
   const area = `M${x(0).toFixed(1)},${cero.toFixed(1)} L${puntos.join(' L')} L${x(ultimo).toFixed(1)},${cero.toFixed(1)} Z`;
   const marcas = valores
     .map(
-      (v, i) => `<g><rect class="toque" x="${(x(i) - paso / 2).toFixed(1)}" y="0" width="${paso}" height="${alto}"><title>${esc(`${nombreMes(meses[i].mes)}: ${plata(v)}`)}</title></rect>
+      (v, i) => `<g><rect class="toque" x="${(x(i) - paso / 2).toFixed(1)}" y="0" width="${paso}" height="${alto}"><title>${esc(`${nombreMes(meses[i].mes)}: ${formato(v)}`)}</title></rect>
         <circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i > hasta ? 3 : 4}" class="${i > hasta ? 'ideal ' : ''}${v < 0 ? 'neg' : 'pos'}"/>
         <text x="${x(i).toFixed(1)}" y="${(y(v) - 9).toFixed(1)}" text-anchor="middle" class="valor${i > hasta ? ' ideal' : ''}">${esc(corta(v))}</text>
         <text x="${x(i).toFixed(1)}" y="${alto - 2}" text-anchor="middle" class="${meses[i].mes === actual ? 'hoy' : ''}">${esc(corto(meses[i].mes))}</text></g>`,
@@ -403,9 +421,9 @@ function candado(lista) {
 }
 
 /** Cuenta de 0 al número final la primera vez que se ve (Web Animations no anima texto). */
-function contar(el) {
+function contar(el, formatos = {}) {
   const fin = Number(el.dataset.contar);
-  const formato = el.dataset.formato === 'pct' ? (v) => `${v}%` : plata;
+  const formato = el.dataset.formato === 'pct' ? (v) => `${v}%` : formatos[el.dataset.formato] ?? plata;
   if (!fin || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const inicio = performance.now();
   const paso = (ahora) => {
@@ -440,6 +458,14 @@ export function montarMetricas(
   let primera = true;
   const acumular = leerAcumular();
   let pct = leerPct();
+  let monedaAhorro = leerMoneda();
+  // Se puede ver en la moneda del cajón si es otra y hay cotización para pasarla.
+  const puedeCajon = !!cajon?.aBase && cajon.base !== cajon.cuenta && cajon.aBase(100_00) !== null;
+  const enMonedaCajon = () => puedeCajon && monedaAhorro === 'cajon';
+  // Lo que cambia de moneda son diferencias (lo que entró, lo que se proyecta): lo de hoy en la
+  // moneda del cajón es su total, así no se pierde el spread en la ida y vuelta.
+  const ver = (c) => (enMonedaCajon() ? (cajon.aBase(c) ?? 0) : c);
+  const fmt = (c) => (enMonedaCajon() ? cajon.plataBase(c) : plata(c));
 
   const gastosHtml = () => {
     const visto = meses.find((m) => m.mes === mesCat);
@@ -543,15 +569,16 @@ export function montarMetricas(
   const proyeccionAhorro = () => {
     const mesesHastaHoy = hastaHoy.map((m) => m.mes);
     const guardado = cajon ? guardadoPorMes(cajon.movimientos, mesesHastaHoy) : [];
-    const enCajon = cajon?.enCuenta ?? 0;
-    const historico = ahorroHistorico(guardado, enCajon);
-    const reciente = cajon ? ritmoReciente(cajon.movimientos, mesesHastaHoy, guardado) : { promedio: 0, meses: [] };
+    const enCajon = enMonedaCajon() ? cajon.total : (cajon?.enCuenta ?? 0);
+    const guardadoV = guardado.map(ver);
+    const historico = ahorroHistorico(guardadoV, enCajon);
+    const reciente = cajon ? ritmoReciente(cajon.movimientos, mesesHastaHoy, guardadoV) : { promedio: 0, meses: [] };
     // El mes actual es lo que hay hoy (llena); la punteada son los meses que vienen.
-    const proy = ahorroProyectado(futuros.slice(1).map((m) => m.balance), enCajon, pct, reciente.promedio);
+    const proy = ahorroProyectado(futuros.slice(1).map((m) => ver(m.balance)), enCajon, pct, reciente.promedio);
     const pasadosVistos = hastaHoy.slice(0, historico.length);
     const meta = futuros[futuros.length - 1];
     const ultimo = proy[proy.length - 1];
-    const firma = (v) => `${v < 0 ? '−' : '+'} ${plata(Math.abs(v))}`;
+    const firma = (v) => `${v < 0 ? '−' : '+'} ${fmt(Math.abs(v))}`;
     const lista = reciente.meses.map((m) => `${nombreMes(m.mes).slice(0, 3).toLowerCase()} ${firma(m.valor)}`).join(', ');
     const general = `<p class="ayuda">${t('La línea llena es lo que valía tu cajón 🍌 al cierre de cada mes. La punteada es la proyección. Mové la barra para cambiar qué parte del balance guardás.')}</p>`;
     const explica = ultimo
@@ -561,21 +588,22 @@ export function montarMetricas(
         })}</p>
         <p class="ayuda cuenta-ahorro">${t('Cómo sale {mes}: tu cajón hoy {cajon} {ritmo} ({n} meses de lo que venís ahorrando) {balance} (el {pct}% del balance estimado de {mes}, {estimado}{nada}) = {total}.', {
           mes: nombreMes(meta.mes).toLowerCase(),
-          cajon: `<b>${plata(enCajon)}</b>`,
+          cajon: `<b>${fmt(enCajon)}</b>`,
           ritmo: `<b>${firma(ultimo.porRitmo)}</b>`,
           n: proy.length,
           balance: `<b>${firma(ultimo.delBalance)}</b>`,
           pct,
-          estimado: plata(ultimo.balance),
+          estimado: fmt(ultimo.balance),
           nada: ultimo.balance < 0 ? t(': negativo, no suma') : '',
-          total: `<b class="${ultimo.total < 0 ? 'menos' : 'mas'}">${plata(ultimo.total)}</b>`,
+          total: `<b class="${ultimo.total < 0 ? 'menos' : 'mas'}">${fmt(ultimo.total)}</b>`,
         })}</p>`
       : '';
     return {
       guardado,
+      guardadoV,
       meta,
       valorMeta: ultimo ? ultimo.total : enCajon,
-      grafico: `${linea([...pasadosVistos, ...futuros], [...historico, enCajon, ...proy.map((p) => p.total)], actual, historico.length)}${general}${explica}`,
+      grafico: `${linea([...pasadosVistos, ...futuros], [...historico, enCajon, ...proy.map((p) => p.total)], actual, historico.length, fmt)}${general}${explica}`,
     };
   };
   const textoHero = () => t('Con tu cajón de hoy, lo que venís ahorrando por mes y el {pct}% del balance estimado.', { pct });
@@ -585,15 +613,23 @@ export function montarMetricas(
     const tasa = ingreso ? Math.round(((ingreso - delActual.total) / ingreso) * 100) : null;
     const delMes = partirBalance(datos, delActual.resumen, datos.ahorros ?? []).delMes;
     const mesesHastaHoy = hastaHoy.map((m) => m.mes);
-    const { guardado, meta, valorMeta, grafico } = proyeccionAhorro();
-    const ritmo = cajon ? ritmoDeAhorro(cajon.movimientos, mesesHastaHoy, guardado) : 0;
+    const { guardado, guardadoV, meta, valorMeta, grafico } = proyeccionAhorro();
+    const ritmo = cajon ? ritmoDeAhorro(cajon.movimientos, mesesHastaHoy, guardadoV) : 0;
+    const selector = puedeCajon
+      ? `<div class="chips moneda-ahorro" role="group" aria-label="${esc(t('Moneda'))}">${[
+          ['cajon', cajon.base],
+          ['cuenta', cajon.cuenta],
+        ]
+          .map(([id, cod]) => `<button type="button" class="chip${monedaAhorro === id ? ' activo' : ''}" data-moneda-ahorro="${id}" aria-pressed="${monedaAhorro === id}">${esc(cod)}</button>`)
+          .join('')}</div>`
+      : '';
 
     let html = `<h3 class="pm-titulo">🍌 ${t('Ahorros')}</h3>
       <div class="pm-hero hero-ahorros">
-        <div class="mono-chico">${svgMono(animoPara(valorMeta, ingreso), premium)}</div>
+        <div class="mono-chico">${svgMono(animoPara(valorMeta, ver(ingreso)), premium)}</div>
         <div>
           <small>${t('En {mes} vas a tener ahorrado', { mes: nombreMes(meta.mes).toLowerCase() })}</small>
-          <b class="${valorMeta < 0 ? 'menos' : ''}" data-contar="${valorMeta}" data-meta-ahorro>${plata(valorMeta)}</b>
+          <b class="${valorMeta < 0 ? 'menos' : ''}" data-contar="${valorMeta}" data-formato="ahorro" data-meta-ahorro>${fmt(valorMeta)}</b>
           <span data-texto-ahorro>${textoHero()}</span>
         </div>
       </div>
@@ -603,7 +639,7 @@ export function montarMetricas(
         <div><small>${t('Tu cajón vale')}</small><b>${cajon ? `≈ ${esc(cajon.plataBase(cajon.total))}` : '—'}</b><span>${cajon ? esc(cajon.base) : t('sin datos')}</span></div>
       </div>
       <div class="pm-tarjeta">
-        <h4>${t('Tu ahorro: cómo viene y los próximos 3 meses')}</h4>
+        <div class="pm-cabeza"><h4>${t('Tu ahorro: cómo viene y los próximos 3 meses')}</h4>${selector}</div>
         <label class="pct-ahorro"><span>${t('Guardo del balance')} <b data-pct>${pct}%</b></span>
           <input type="range" min="0" max="100" step="5" value="${pct}" data-pct-ahorro aria-label="${esc(t('Guardo del balance'))}"></label>
         <ul class="leyenda leyenda-dobles"><li><i class="l-real"></i>${t('Cómo viene tu cajón')}</li><li><i class="l-ideal"></i>${t('Proyección')}</li></ul>
@@ -633,13 +669,13 @@ export function montarMetricas(
         <h4>${t('Lo que guardaste cada mes')}</h4>
         ${
           guardado.some(Boolean)
-            ? `${barras(hastaHoy, guardado, { actual, elegido: actual, tocable: false, promedio: ritmo || null })}
+            ? `${barras(hastaHoy, guardadoV, { actual, elegido: actual, tocable: false, promedio: ritmo || null, formato: fmt })}
         <p class="ayuda">${t('Lo que entró a tu cajón cada mes: lo que guardaste y lo que sumaste a mano a tus bolsillos (el primer mes, todo lo que ya tenías), menos lo que sacaste o gastaste. Los traspasos entre bolsillos no cuentan.')}</p>`
             : `<p class="ayuda">${t('En estos meses no entró plata al cajón. Cuando te sobre, tocá Ahorrar 🍌')}</p>`
         }
         ${
           premium && ritmo
-            ? `<p class="ritmo">👑 ${t('Guardás {ritmo} por mes en promedio: a este ritmo, en un año sumás {anio} al cajón.', { ritmo: plata(ritmo), anio: plata(ritmo * 12) })}</p>`
+            ? `<p class="ritmo">👑 ${t('Guardás {ritmo} por mes en promedio: a este ritmo, en un año sumás {anio} al cajón.', { ritmo: fmt(ritmo), anio: fmt(ritmo * 12) })}</p>`
             : ''
         }
       </div>`;
@@ -657,7 +693,7 @@ export function montarMetricas(
       if (!primera && scrolls[i] != null) s.scrollLeft = scrolls[i];
       else s.scrollLeft = Math.max(0, Number(s.dataset.hoyX) - s.clientWidth / 2);
     });
-    if (primera) caja.querySelectorAll('[data-contar]').forEach(contar);
+    if (primera) caja.querySelectorAll('[data-contar]').forEach((el) => contar(el, { ahorro: fmt }));
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       caja.querySelectorAll('.barra-tipos span').forEach((s, i) =>
         s.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 380, delay: i * 90, easing: 'cubic-bezier(.3,1.4,.6,1)', fill: 'backwards' }),
@@ -694,6 +730,14 @@ export function montarMetricas(
       nuevo?.closest('.pm-tarjeta')?.querySelector('.grafico')?.animate([{ opacity: 0.3, transform: 'scaleY(0.85)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
       return;
     }
+    const moneda = e.target.closest('[data-moneda-ahorro]');
+    if (moneda) {
+      monedaAhorro = moneda.dataset.monedaAhorro;
+      guardarMoneda(monedaAhorro);
+      pintar();
+      caja.querySelector('[data-meta-ahorro]')?.animate([{ opacity: 0.2, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      return;
+    }
     if (e.target.closest('[data-ir-premium]')) return alPremium();
     if (e.target.closest('[data-abrir-cajon]')) return alCajon();
     if (mes) mesCat = mes.dataset.mes;
@@ -723,7 +767,7 @@ export function montarMetricas(
     const p = proyeccionAhorro();
     caja.querySelector('[data-pct]').textContent = `${pct}%`;
     const b = caja.querySelector('[data-meta-ahorro]');
-    b.textContent = plata(p.valorMeta);
+    b.textContent = fmt(p.valorMeta);
     b.classList.toggle('menos', p.valorMeta < 0);
     caja.querySelector('[data-texto-ahorro]').textContent = textoHero();
     const g = caja.querySelector('[data-grafico-ahorro]');
