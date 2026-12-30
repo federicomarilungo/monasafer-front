@@ -865,7 +865,7 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .leyenda-dobles i.l-gasto { background: var(--rojo); }
 .leyenda-dobles i.l-sobra, .leyenda-dobles i.l-real { background: var(--selva); }
 .leyenda-dobles i.l-ideal { background: transparent; border: 2px dashed var(--banana); }
-.grafico-ahorro { min-width: 0; }
+.grafico-ahorro { min-width: 0; display: grid; gap: 8px; }
 .pct-ahorro { display: grid; gap: 6px; margin: 4px 0 10px; font-weight: 700; }
 .pct-ahorro b { color: var(--selva); font-size: 1.1rem; display: inline-block; min-width: 3ch; }
 .pct-ahorro input { width: 100%; accent-color: var(--selva); height: 28px; cursor: pointer; }
@@ -957,10 +957,11 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 .titulo-hoja h3 { margin: 0; }
 .titulo-hoja .chip { flex: none; font-size: 0.8rem; padding: 6px 12px; }
 
-/* Cuánto vengo gastando en el mes en curso (Fede, 19/12). */
+/* Cuánto vengo gastando en el mes en curso (Fede, 19/12), afuera del balance y en rojo (30/12). */
 .linea-gastado {
-  display: inline-block; margin: 4px 0 2px; padding: 3px 10px; border-radius: 99px;
-  background: rgb(0 0 0 / 0.18); font-weight: 800; font-size: 0.88rem;
+  margin: 0; padding: 10px 14px; border-radius: 18px; text-align: center; font-weight: 800; font-size: 1rem;
+  color: var(--rojo); background: color-mix(in srgb, var(--rojo) 12%, var(--tarjeta));
+  border: 2px solid color-mix(in srgb, var(--rojo) 35%, transparent);
 }
 /* Mirando otro mes (Fede, 19/12): el encabezado queda pegado arriba, resaltado, con el botón
    para volver al mes en curso. */
