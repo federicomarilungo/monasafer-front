@@ -229,28 +229,11 @@ function guardarPct(v) {
   }
 }
 
-// Los botones "sumar lo que sobra" se recuerdan en este navegador (si se puede).
-const CLAVE_ACUMULAR = 'monasafer.metricas.acumular';
-function leerAcumular() {
-  try {
-    return { gastos: false, ahorro: false, ...JSON.parse(localStorage.getItem(CLAVE_ACUMULAR) ?? '{}') };
-  } catch {
-    return { gastos: false, ahorro: false };
-  }
-}
-function guardarAcumular(v) {
-  try {
-    localStorage.setItem(CLAVE_ACUMULAR, JSON.stringify(v));
-  } catch {
-    // Sin almacenamiento: vale para esta vez.
-  }
-}
-
 const corta = (c) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(c / 100);
 const promedioDe = (vs) => (vs.length ? Math.round(vs.reduce((s, v) => s + v, 0) / vs.length) : 0);
 
 /** Barras verticales en SVG; negativos en rojo y para abajo. Cada barra se puede tocar. */
-function barras(meses, valores, { elegido, actual, promedio = null, tocable = true, formato = plata } = {}) {
+function barras(meses, valores, { elegido, actual, promedio = null, tocable = true, formato = plata, color = null } = {}) {
   const paso = 30;
   const ancho = Math.max(320, meses.length * paso);
   const anchoBarra = ancho / meses.length;
@@ -266,7 +249,7 @@ function barras(meses, valores, { elegido, actual, promedio = null, tocable = tr
       const h = v ? Math.max(2, Math.abs(v) * escala) : 0;
       const y = v >= 0 ? cero - h : cero;
       const x = i * anchoBarra + anchoBarra / 2;
-      const clase = [v < 0 ? 'neg' : 'pos', m.pasado && 'pasado', m.mes === elegido && 'elegido'].filter(Boolean).join(' ');
+      const clase = [color ?? (v < 0 ? 'neg' : 'pos'), m.pasado && 'pasado', m.mes > actual && 'estimado', m.mes === elegido && 'elegido'].filter(Boolean).join(' ');
       // El valor va escrito solo arriba del mes elegido: un número en cada barra no se lee.
       const valor = m.mes === elegido && v ? `<text x="${x}" y="${(v >= 0 ? y - 4 : y + h + 10).toFixed(1)}" text-anchor="middle" class="valor">${esc(corta(v))}</text>` : '';
       return `<g${tocable ? ` data-mes="${m.mes}"` : ''}><rect class="toque" x="${i * anchoBarra}" y="0" width="${anchoBarra}" height="${alto}"><title>${esc(nombreMes(m.mes))}: ${formato(v)}</title></rect>
@@ -278,51 +261,6 @@ function barras(meses, valores, { elegido, actual, promedio = null, tocable = tr
   const i = meses.findIndex((m) => m.mes === actual);
   return `<div class="grafico-scroll" data-hoy-x="${i < 0 ? 0 : i * anchoBarra + anchoBarra / 2}"><svg class="grafico" viewBox="0 0 ${ancho} ${alto}" style="min-width:${ancho}px" role="img"><line x1="0" x2="${ancho}" y1="${cero}" y2="${cero}" class="eje"/>${media}${cols}</svg></div>`;
 }
-
-/**
- * Dos barras por mes: lo gastado en rojo y lo que sobra en verde (para abajo y rayado si
- * falta). Los meses pasados solo tienen lo gastado. Cada mes se puede tocar.
- */
-function barrasDobles(meses, gastos, sobra, { elegido, actual }) {
-  const paso = 44;
-  const ancho = Math.max(320, meses.length * paso);
-  const anchoMes = ancho / meses.length;
-  const grosor = Math.min((anchoMes - 10) / 2, 18);
-  const alto = 160;
-  const max = Math.max(1, ...gastos, ...sobra.map((v) => Math.abs(v ?? 0)));
-  const hayNeg = sobra.some((v) => v < 0);
-  const negMax = hayNeg ? Math.max(...sobra.map((v) => (v < 0 ? -v : 0))) : 0;
-  // El cero baja lo justo para que entren los negativos.
-  const util = alto - 30;
-  const cero = 14 + (util * max) / (max + negMax);
-  const escala = util / (max + negMax);
-  const barra = (v, x, clase) => {
-    if (!v) return '';
-    const h = Math.max(2, Math.abs(v) * escala);
-    return `<rect x="${x.toFixed(1)}" y="${(v >= 0 ? cero - h : cero).toFixed(1)}" width="${grosor.toFixed(1)}" height="${h.toFixed(1)}" rx="3" class="${clase}"/>`;
-  };
-  const cols = meses
-    .map((m, i) => {
-      const x = i * anchoMes + anchoMes / 2;
-      const s = sobra[i];
-      const marca = [m.pasado && 'pasado'].filter(Boolean).join(' ');
-      const titulo = `${nombreMes(m.mes)}: ${t('gastos')} ${plata(gastos[i])}${s === null ? '' : ` · ${t('sobra')} ${plata(s)}`}`;
-      const sel = m.mes === elegido ? `<rect x="${(i * anchoMes + 2).toFixed(1)}" y="2" width="${(anchoMes - 4).toFixed(1)}" height="${alto - 14}" rx="8" class="sel"/>` : '';
-      const barras =
-        s === null
-          ? barra(gastos[i], x - grosor / 2, `gasto ${marca}`)
-          : barra(gastos[i], x - grosor - 1, `gasto ${marca}`) + barra(s, x + 1, s < 0 ? 'falta' : 'sobra');
-      return `<g data-mes="${m.mes}">${sel}<rect class="toque" x="${i * anchoMes}" y="0" width="${anchoMes}" height="${alto}"><title>${esc(titulo)}</title></rect>${barras}
-        <text x="${x}" y="${alto - 2}" text-anchor="middle" class="${m.mes === actual ? 'hoy' : ''}">${esc(corto(m.mes))}</text></g>`;
-    })
-    .join('');
-  const i = meses.findIndex((m) => m.mes === actual);
-  return `<div class="grafico-scroll" data-hoy-x="${i < 0 ? 0 : i * anchoMes + anchoMes / 2}"><svg class="grafico dobles" viewBox="0 0 ${ancho} ${alto}" style="min-width:${ancho}px" role="img"><line x1="0" x2="${ancho}" y1="${cero.toFixed(1)}" y2="${cero.toFixed(1)}" class="eje"/>${cols}</svg></div>`;
-}
-
-/** El botón que prende o apaga "sumar lo que sobra" en un gráfico. */
-const botonAcumular = (cual, prendido, texto) =>
-  `<button type="button" class="interruptor${prendido ? ' activo' : ''}" data-acumular="${cual}" aria-pressed="${prendido}"><span class="perilla"></span>${t(texto)}</button>`;
 
 /**
  * Línea con área para el ahorro: se lee como algo que crece (o se hunde). Hasta `desde`
@@ -456,7 +394,6 @@ export function montarMetricas(
   let catElegida = null;
   const abiertos = new Set();
   let primera = true;
-  const acumular = leerAcumular();
   let pct = leerPct();
   let monedaAhorro = leerMoneda();
   // Se puede ver en la moneda del cajón si es otra y hay cotización para pasarla.
@@ -510,21 +447,13 @@ export function montarMetricas(
       </div>`;
     }
 
-    const sobra = sobraPorMes(datos, meses, acumular.gastos);
-    const sobraVisto = sobra[meses.indexOf(visto)];
-    const etiquetaSobra = acumular.gastos ? 'Te quedaría a fin de mes' : 'Te sobra';
+    // Fede (30/12/2026): solo lo gastado cada mes, sin lo que sobra. Lo que viene es lo
+    // anotado, rayado; la línea es el promedio.
     html += `<div class="pm-tarjeta">
-        <div class="pm-cabeza"><h4>${t('Gastos de cada mes')}</h4>${botonAcumular('gastos', acumular.gastos, 'Acumular lo que sobra')}</div>
-        <ul class="leyenda leyenda-dobles"><li><i class="l-gasto"></i>${t('Gastos')}</li><li><i class="l-sobra"></i>${t(acumular.gastos ? 'Lo que sobra, acumulado' : 'Lo que sobra en el mes')}</li></ul>
-        ${barrasDobles(meses, meses.map((m) => m.total), sobra, { elegido: mesCat, actual })}
-        <p class="pm-elegido"><b>${esc(nombreMes(mesCat))}</b> · ${t(visto.pasado ? 'gastaste' : 'gastos')} <b class="menos">${plata(visto.total)}</b>${
-          sobraVisto === null ? '' : ` · ${t(etiquetaSobra).toLowerCase()} <b class="${sobraVisto < 0 ? 'menos' : 'mas'}">${plata(sobraVisto)}</b>`
-        }</p>
-        <p class="ayuda">${
-          acumular.gastos
-            ? t('Verde: lo que te quedaría en la cuenta al final de cada mes si lo que sobra se va juntando. No es ahorro: no sabemos qué vas a hacer con esa plata. El ahorro es lo que pasás al cajón 🍌.')
-            : t('Rojo: lo que gastás (o tenés anotado) en el mes. Verde: lo que te sobra ese mes, lo que entra menos lo que sale; si falta, va para abajo. Así ves cómo cambia la relación entre lo que ganás y lo que gastás. De los meses pasados, más claros, solo se ve lo gastado. Tocá un mes para verlo.')
-        }</p>
+        <h4>${t('Gastos de cada mes')}</h4>
+        ${barras(meses, meses.map((m) => m.total), { elegido: mesCat, actual, promedio: promedio || null, color: 'gasto' })}
+        <p class="pm-elegido"><b>${esc(nombreMes(mesCat))}</b> · ${t(visto.pasado ? 'gastaste' : mesCat === actual ? 'llevás anotado' : 'tenés anotado')} <b class="menos">${plata(visto.total)}</b></p>
+        <p class="ayuda">${t('Lo que gastaste cada mes. Los meses que vienen, rayados, son lo que tenés anotado. La línea es tu promedio. Tocá un mes para verlo.')}</p>
       </div>
       <div class="pm-tarjeta">
         <h4>${t('Fijos, reservas y de una vez en {mes}', { mes })}</h4>
@@ -721,15 +650,6 @@ export function montarMetricas(
   caja.onclick = (e) => {
     const mes = e.target.closest('[data-mes]');
     const cat = e.target.closest('[data-cat]');
-    const boton = e.target.closest('[data-acumular]');
-    if (boton) {
-      acumular[boton.dataset.acumular] = !acumular[boton.dataset.acumular];
-      guardarAcumular(acumular);
-      pintar();
-      const nuevo = caja.querySelector(`[data-acumular="${boton.dataset.acumular}"]`);
-      nuevo?.closest('.pm-tarjeta')?.querySelector('.grafico')?.animate([{ opacity: 0.3, transform: 'scaleY(0.85)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
-      return;
-    }
     const moneda = e.target.closest('[data-moneda-ahorro]');
     if (moneda) {
       monedaAhorro = moneda.dataset.monedaAhorro;

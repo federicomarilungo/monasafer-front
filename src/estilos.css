@@ -469,6 +469,9 @@ body {
 .grafico g[data-mes] { cursor: pointer; }
 .grafico rect.toque { fill: transparent; }
 .grafico rect.pasado { opacity: 0.45; }
+.grafico rect.gasto { fill: var(--rojo); }
+.grafico rect.estimado { fill-opacity: 0.4; stroke: var(--rojo); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.grafico rect.estimado.elegido { stroke: var(--banana); stroke-width: 3; stroke-dasharray: none; }
 .grafico rect.elegido { stroke: var(--banana); stroke-width: 3; }
 .grafico text.hoy { fill: var(--texto); font-weight: 900; }
 .fichas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
