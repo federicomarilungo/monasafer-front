@@ -57,6 +57,118 @@ export function porCategoria(gastos) {
 }
 
 /**
+ * Las líneas de un mes con los grupos abiertos (Fede, 30/12/2026): lo de adentro de la Visa
+ * va a su propia categoría y lo estimado que falta cargar queda con el grupo. Así "Tarjetas"
+ * no se traga todo y se ve en qué se fue la plata.
+ */
+export function lineasSueltas(gastos) {
+  const r = [];
+  for (const l of gastos) {
+    if (l.tipo === 'grupo' || l.items) {
+      const items = (l.items ?? []).filter((i) => i.monto > 0);
+      for (const i of items) r.push({ ...i, emoji: i.emoji || l.emoji, en: l.nombre });
+      const falta = l.monto - items.reduce((s, i) => s + i.monto, 0);
+      if (falta > 0) r.push({ ...l, items: undefined, monto: falta, sinCargar: items.length > 0 });
+    } else if (l.monto > 0) r.push(l);
+  }
+  return r;
+}
+
+/**
+ * Cada categoría con lo que se gastó en cada mes (`valores`, alineado con `meses`), de la que
+ * más pesa a la que menos en todo el período: el orden de las capas del gráfico y los chips.
+ */
+export function seriesPorCategoria(meses) {
+  const porMes = meses.map((m) => porCategoria(lineasSueltas(m.gastos)));
+  const mapa = new Map();
+  porMes.forEach((cats, i) =>
+    cats.forEach(({ cat, monto }) => {
+      const s = mapa.get(cat.id) ?? { cat, valores: meses.map(() => 0), total: 0 };
+      s.valores[i] = monto;
+      s.total += monto;
+      mapa.set(cat.id, s);
+    }),
+  );
+  return [...mapa.values()].sort((a, b) => b.total - a.total);
+}
+
+/**
+ * Qué decir del mes elegido: cuánto contra el promedio de los otros meses con gasto, qué
+ * categoría pesó más y cuál subió más contra su propio promedio. Solo las categorías prendidas.
+ */
+export function lecturaDelMes(meses, series, i) {
+  const total = series.reduce((s, x) => s + x.valores[i], 0);
+  const otros = meses.map((_, j) => j).filter((j) => j !== i && series.some((x) => x.valores[j] > 0));
+  const promedio = promedioDe(otros.map((j) => series.reduce((s, x) => s + x.valores[j], 0)));
+  const vsPromedio = promedio ? Math.round(((total - promedio) / promedio) * 100) : null;
+  const pesada = [...series].sort((a, b) => b.valores[i] - a.valores[i])[0];
+  let subio = null;
+  for (const x of series) {
+    const prom = promedioDe(otros.map((j) => x.valores[j]));
+    const dif = x.valores[i] - prom;
+    if (otros.length && dif > 0 && (!subio || dif > subio.dif)) subio = { cat: x.cat, dif, promedio: prom };
+  }
+  return { total, promedio, vsPromedio, pesada: pesada?.valores[i] ? pesada : null, subio };
+}
+
+const nombreTipo = (l) => (l.tipo === 'fijo' ? 'fijo' : l.tipo === 'reserva' ? 'reserva' : l.tipo === 'grupo' ? 'por cargar' : 'de una vez');
+
+/**
+ * Lo que va adentro de una categoría en un mes (Fede, 30/12/2026): qué gastos fueron, con su
+ * monto y su parte, y cómo viene la categoría contra su promedio. Lo usa Métricas al tocar una
+ * categoría; sirve igual para el resumen de un solo mes.
+ */
+export function detalleCategoria(cat, lineas, { total, promedio = null, mes = '' } = {}) {
+  const suma = lineas.reduce((s, l) => s + l.monto, 0);
+  const ordenadas = [...lineas].sort((a, b) => b.monto - a.monto);
+  const pct = (m) => (suma ? Math.round((m / suma) * 100) : 0);
+  const cambio = promedio ? Math.round(((suma - promedio) / promedio) * 100) : null;
+  const cabeza = `<p class="cat-resumen">${t('{monto} en {mes}: el {pct}% de lo que gastaste.', {
+    monto: `<b>${plata(suma)}</b>`,
+    mes,
+    pct: total ? Math.round((suma / total) * 100) : 0,
+  })}${
+    promedio
+      ? ` ${t('Tu promedio en {cat}: {promedio} por mes', { cat: `${cat.emoji} ${esc(t(cat.nombre))}`, promedio: plata(promedio) })}${
+          cambio ? ` <span class="cambio ${cambio > 0 ? 'sube' : 'baja'}">${cambio > 0 ? '▲' : '▼'} ${Math.abs(cambio)}%</span>` : ''
+        }.`
+      : ''
+  }</p>`;
+  const filas = ordenadas
+    .map(
+      (l) => `<li><span>${esc(l.emoji || cat.emoji)} ${esc(l.nombre)}<small>${t(nombreTipo(l))}${l.en ? ` · ${t('en {grupo}', { grupo: esc(l.en) })}` : ''}</small></span><b>${plata(l.monto)}</b><i style="width:${pct(l.monto)}%"></i><small>${pct(l.monto)}%</small></li>`,
+    )
+    .join('');
+  return `${cabeza}<ul class="top-gastos cat-gastos">${filas}</ul>`;
+}
+
+/**
+ * Lo que Mona recibe al tocar "Preguntale a Mona" (Fede, 30/12/2026): cada mes con su total y
+ * sus categorías, y en cada categoría los gastos más grandes. Texto plano y corto (el back
+ * corta en 6000 caracteres): los meses pasados primero, lo anotado después.
+ */
+export function resumenParaMona(meses, actual, { premium = false } = {}) {
+  const series = seriesPorCategoria(meses);
+  const promedio = promedioDe(meses.filter((m) => m.total > 0 && m.mes <= actual).map((m) => m.total));
+  const lineas = meses.map((m) => {
+    const cats = porCategoria(lineasSueltas(m.gastos));
+    const estado = m.mes < actual ? 'cerrado' : m.mes === actual ? 'mes actual, lo anotado' : 'anotado, todavía no pasó';
+    const detalle = cats
+      .slice(0, 6)
+      .map(({ cat, monto, gastos }) => {
+        const top = [...gastos].sort((a, b) => b.monto - a.monto).slice(0, 4).map((l) => `${l.nombre} ${plata(l.monto)}`).join(', ');
+        return `${cat.nombre} ${plata(monto)} (${top})`;
+      })
+      .join('; ');
+    return `- ${nombreMes(m.mes)} [${estado}]: ${plata(m.total)}${detalle ? `. ${detalle}` : ''}`;
+  });
+  const cats = series.map((x) => `${x.cat.nombre} ${plata(promedioDe(x.valores.filter((v) => v > 0)))}`).join(', ');
+  let texto = `Gasto promedio por mes (hasta hoy): ${plata(promedio)}.\nPromedio por categoría en los meses que tuvo gasto: ${cats}.\nMes por mes:\n${lineas.join('\n')}`;
+  if (!premium) texto += '\n(Ve 3 meses para atrás; con Premium vería 12.)';
+  return texto.slice(0, 6000);
+}
+
+/**
  * Los meses que se miran: `n` para atrás (cerrados) y el actual más `nAdelante` para adelante.
  * `pasados` es la respuesta de GET /historial; sin ella se calcula con los datos locales.
  */
@@ -297,14 +409,46 @@ function linea(meses, valores, actual, desde = 0, formato = plata) {
     <path d="${area}" class="area"/>${llena}${punteada}${marcas}</svg></div>`;
 }
 
-function filasCategorias(cats, total, premium, catElegida) {
-  return cats
-    .map(({ cat, monto }) => {
-      const pct = total ? Math.round((monto / total) * 100) : 0;
-      const atributos = premium ? ` data-cat="${cat.id}" role="button" tabindex="0"` : '';
-      return `<li class="${cat.id === catElegida ? 'elegida' : ''}"${atributos}><span>${cat.emoji} ${esc(t(cat.nombre))}</span><b>${plata(monto)}</b><i style="width:${pct}%"></i><small>${pct}%</small></li>`;
+/**
+ * Barras apiladas por categoría (Fede, 30/12/2026): cada mes, cuánto se gastó y en qué. Solo
+ * las categorías prendidas; los meses que vienen, más claros y con borde punteado.
+ */
+function barrasApiladas(meses, series, { elegido, actual, promedio = null }) {
+  const paso = 38;
+  const ancho = Math.max(320, meses.length * paso);
+  const anchoBarra = ancho / meses.length;
+  const grosor = Math.min(anchoBarra - 8, 34);
+  const alto = 170;
+  const cero = alto - 16;
+  const totales = meses.map((_, i) => series.reduce((s, x) => s + x.valores[i], 0));
+  const max = Math.max(1, ...totales, promedio ?? 0);
+  const escala = (alto - 36) / max;
+  const cols = meses
+    .map((m, i) => {
+      const x = i * anchoBarra + anchoBarra / 2;
+      const x0 = (x - grosor / 2).toFixed(1);
+      let y = cero;
+      const capas = series
+        .filter((s) => s.valores[i] > 0)
+        .map((s) => {
+          const h = Math.max(1.5, s.valores[i] * escala);
+          y -= h;
+          return `<rect x="${x0}" y="${y.toFixed(1)}" width="${grosor.toFixed(1)}" height="${h.toFixed(1)}" class="capa c-${s.cat.id}"><title>${esc(t(s.cat.nombre))}: ${plata(s.valores[i])}</title></rect>`;
+        })
+        .join('');
+      const total = totales[i];
+      const h = cero - y;
+      const clase = ['pila', m.mes > actual && 'estimado', m.mes === elegido && 'elegido'].filter(Boolean).join(' ');
+      const marco = total ? `<rect x="${x0}" y="${y.toFixed(1)}" width="${grosor.toFixed(1)}" height="${h.toFixed(1)}" rx="3" class="marco"/>` : '';
+      const valor = m.mes === elegido && total ? `<text x="${x}" y="${(y - 5).toFixed(1)}" text-anchor="middle" class="valor">${esc(corta(total))}</text>` : '';
+      return `<g data-mes="${m.mes}" class="${clase}"><rect class="toque" x="${i * anchoBarra}" y="0" width="${anchoBarra}" height="${alto}"><title>${esc(nombreMes(m.mes))}: ${plata(total)}</title></rect>
+        ${capas}${marco}${valor}
+        <text x="${x}" y="${alto - 2}" text-anchor="middle" class="${m.mes === actual ? 'hoy' : ''}">${esc(corto(m.mes))}</text></g>`;
     })
     .join('');
+  const media = promedio ? `<line x1="0" x2="${ancho}" y1="${(cero - promedio * escala).toFixed(1)}" y2="${(cero - promedio * escala).toFixed(1)}" class="media"/>` : '';
+  const i = meses.findIndex((m) => m.mes === actual);
+  return `<div class="grafico-scroll" data-hoy-x="${i < 0 ? 0 : i * anchoBarra + anchoBarra / 2}"><svg class="grafico apilado" viewBox="0 0 ${ancho} ${alto}" style="min-width:${ancho}px" role="img" aria-label="${esc(t('Gastos de cada mes por categoría'))}"><line x1="0" x2="${ancho}" y1="${cero}" y2="${cero}" class="eje"/>${cols}${media}</svg></div>`;
 }
 
 const TIPOS = [
@@ -382,7 +526,7 @@ export function montarMetricas(
   datos,
   hoy,
   mesVisto,
-  { premium = false, pasados = null, encabezado = '', cajon = null, pestanas = null, seccion = 'gastos', alPremium = () => {}, alCajon = () => {}, alSeccion = () => {} } = {},
+  { premium = false, pasados = null, encabezado = '', cajon = null, pestanas = null, seccion = 'gastos', alPremium = () => {}, alCajon = () => {}, alSeccion = () => {}, alMona = () => {} } = {},
 ) {
   const n = premium ? MESES_PREMIUM : MESES_NORMAL;
   const actual = mesDe(hoy);
@@ -391,7 +535,9 @@ export function montarMetricas(
   const hastaHoy = meses.filter((m) => m.mes <= actual);
   const ingreso = datos.perfil.ingresoMensual?.monto ?? 0;
   let mesCat = meses.some((m) => m.mes === mesVisto) ? mesVisto : actual;
-  let catElegida = null;
+  // Categorías apagadas en el gráfico y la que está abierta en la lista del mes.
+  const apagadas = new Set();
+  let catAbierta = null;
   const abiertos = new Set();
   let primera = true;
   let pct = leerPct();
@@ -408,9 +554,7 @@ export function montarMetricas(
     const visto = meses.find((m) => m.mes === mesCat);
     const anterior = meses.find((m) => m.mes === sumarMeses(mesCat, -1));
     const cambio = anterior?.total ? Math.round(((visto.total - anterior.total) / anterior.total) * 100) : null;
-    const cats = porCategoria(visto.gastos);
-    const todas = porCategoria(meses.flatMap((m) => m.gastos)).map((c) => c.cat);
-    if (!catElegida || !todas.some((c) => c.id === catElegida)) catElegida = (cats[0] ?? { cat: todas[0] ?? OTROS }).cat.id;
+    const cats = porCategoria(lineasSueltas(visto.gastos));
     const conGasto = meses.filter((m) => m.total > 0);
     const promedio = promedioDe(conGasto.map((m) => m.total));
     const pagado = visto.gastos.filter((l) => l.pagado).reduce((s, l) => s + l.monto, 0);
@@ -447,49 +591,92 @@ export function montarMetricas(
       </div>`;
     }
 
-    // Fede (30/12/2026): solo lo gastado cada mes, sin lo que sobra. Lo que viene es lo
-    // anotado, rayado; la línea es el promedio.
+    // Fede (30/12/2026): lo gastado cada mes y en qué, en un solo gráfico. Las categorías se
+    // prenden y apagan; tocar una en la lista del mes muestra qué gastos fueron.
+    const series = seriesPorCategoria(meses);
+    const prendidas = series.filter((x) => !apagadas.has(x.cat.id));
+    const iVisto = meses.findIndex((m) => m.mes === mesCat);
+    const lectura = lecturaDelMes(meses, prendidas, iVisto);
+    const promVisible = promedioDe(meses.map((_, i) => prendidas.reduce((s, x) => s + x.valores[i], 0)).filter((v) => v > 0));
+    const filtrado = apagadas.size > 0 && prendidas.length > 0;
+    const chips = series
+      .map((x) => {
+        const on = !apagadas.has(x.cat.id);
+        return `<button type="button" class="chip chip-cat${on ? ' activo' : ''}" data-chip-cat="${x.cat.id}" aria-pressed="${on}"><i class="c-${x.cat.id}"></i>${x.cat.emoji} ${esc(t(x.cat.nombre))}</button>`;
+      })
+      .join('');
+    const lecturaHtml = !lectura.total
+      ? `<p class="ayuda">${t('Todavía no hay gastos en este mes.')}</p>`
+      : `<p class="pm-elegido"><b>${esc(nombreMes(mesCat))}</b> · ${t(visto.pasado ? 'gastaste' : mesCat === actual ? 'llevás anotado' : 'tenés anotado')} <b class="menos">${plata(lectura.total)}</b>${filtrado ? ` <small>${t('en lo que elegiste')}</small>` : ''}${
+          lectura.vsPromedio !== null && Math.abs(lectura.vsPromedio) >= 5
+            ? ` <span class="cambio ${lectura.vsPromedio > 0 ? 'sube' : 'baja'}">${lectura.vsPromedio > 0 ? '▲' : '▼'} ${t('{pct}% vs. tu promedio', { pct: Math.abs(lectura.vsPromedio) })}</span>`
+            : ''
+        }</p>
+        <ul class="lectura">${
+          lectura.pesada
+            ? `<li>🏋️ ${t('Lo que más pesa: {cat}, {monto} ({pct}%).', {
+                cat: `<b>${lectura.pesada.cat.emoji} ${esc(t(lectura.pesada.cat.nombre))}</b>`,
+                monto: plata(lectura.pesada.valores[iVisto]),
+                pct: Math.round((lectura.pesada.valores[iVisto] / lectura.total) * 100),
+              })}</li>`
+            : ''
+        }${
+          lectura.subio && lectura.subio.dif >= lectura.total * 0.05
+            ? `<li>📈 ${t('Lo que más subió: {cat}, {dif} más que en tus otros meses.', {
+                cat: `<b>${lectura.subio.cat.emoji} ${esc(t(lectura.subio.cat.nombre))}</b>`,
+                dif: plata(lectura.subio.dif),
+              })}</li>`
+            : ''
+        }</ul>`;
+
     html += `<div class="pm-tarjeta">
-        <h4>${t('Gastos de cada mes')}</h4>
-        ${barras(meses, meses.map((m) => m.total), { elegido: mesCat, actual, promedio: promedio || null, color: 'gasto' })}
-        <p class="pm-elegido"><b>${esc(nombreMes(mesCat))}</b> · ${t(visto.pasado ? 'gastaste' : mesCat === actual ? 'llevás anotado' : 'tenés anotado')} <b class="menos">${plata(visto.total)}</b></p>
-        <p class="ayuda">${t('Lo que gastaste cada mes. Los meses que vienen, rayados, son lo que tenés anotado. La línea es tu promedio. Tocá un mes para verlo.')}</p>
+        <h4>${t('En qué se te va la plata')}</h4>
+        ${series.length ? barrasApiladas(meses, prendidas, { elegido: mesCat, actual, promedio: promVisible || null }) : ''}
+        ${series.length > 1 ? `<div class="chips chips-cat" role="group" aria-label="${esc(t('Categorías'))}">${chips}${apagadas.size ? `<button type="button" class="chip" data-todas-cat>↺ ${t('Todas')}</button>` : ''}</div>` : ''}
+        ${lecturaHtml}
+        <p class="ayuda">${t('Cada barra es un mes, partida por categoría. Tocá una categoría para apagarla o prenderla, y un mes para verlo. Los que vienen, más claros, son lo que tenés anotado. La línea es tu promedio.')}</p>
+      </div>
+      <button type="button" class="pm-mona" data-preguntar-mona>
+        <span class="mono-chico">${svgMono('feliz')}</span>
+        <span><b>${t('¿Cómo gasto menos?')}</b><small>${t('Mona mira tus meses, te dice en qué se te va la plata y te da ideas. Después preguntale lo que quieras.')}</small></span>
+        <em>💬</em>
+      </button>
+      <div class="pm-tarjeta">
+        <h4>${t('Por categoría en {mes}', { mes })}</h4>
+        ${
+          cats.length
+            ? `<ul class="top-gastos categorias tocables">${cats
+                .map(({ cat, monto, gastos }) => {
+                  const pct = visto.total ? Math.round((monto / visto.total) * 100) : 0;
+                  const abierta = cat.id === catAbierta;
+                  const serie = series.find((x) => x.cat.id === cat.id);
+                  const otros = serie.valores.filter((v, j) => j !== iVisto && v > 0);
+                  return `<li class="${abierta ? 'elegida' : ''}" data-cat="${cat.id}" role="button" tabindex="0" aria-expanded="${abierta}"><span><i class="punto c-${cat.id}"></i>${cat.emoji} ${esc(t(cat.nombre))} <small>${t(gastos.length === 1 ? '1 gasto' : '{n} gastos', { n: gastos.length })}</small></span><b>${plata(monto)}</b><i class="c-${cat.id}" style="width:${pct}%"></i><small>${pct}% ${abierta ? '▴' : '▾'}</small></li>${
+                    abierta
+                      ? `<li class="cat-detalle">${detalleCategoria(cat, gastos, { total: visto.total, promedio: promedioDe(otros), mes })}${barras(meses, serie.valores, { elegido: mesCat, actual, color: `cat c-${cat.id}` })}</li>`
+                      : ''
+                  }`;
+                })
+                .join('')}</ul><p class="ayuda">${t('Tocá una categoría para ver qué gastos fueron.')}</p>`
+            : `<p class="ayuda">${t('Todavía no hay gastos en este mes.')}</p>`
+        }
       </div>
       <div class="pm-tarjeta">
         <h4>${t('Fijos, reservas y de una vez en {mes}', { mes })}</h4>
         ${barraTipos(visto.gastos, visto.total, datos.gastos, { abiertos, ingreso, pasado: visto.pasado })}
-      </div>
-      <div class="pm-tarjeta">
-        <h4>${t('Por categoría en {mes}', { mes })}</h4>
-        ${cats.length ? `<ul class="top-gastos categorias${premium ? ' tocables' : ''}">${filasCategorias(cats, visto.total, premium, catElegida)}</ul>` : `<p class="ayuda">${t('Todavía no hay gastos en este mes.')}</p>`}
       </div>`;
 
-    if (premium && todas.length) {
-      const cat = todas.find((c) => c.id === catElegida);
-      const valores = meses.map((m) => porCategoria(m.gastos).find((f) => f.cat.id === catElegida)?.monto ?? 0);
-      const promedioCat = promedioDe(valores.filter((v) => v > 0));
-      const esteMes = valores[meses.findIndex((m) => m.mes === mesCat)];
-      const top = [...visto.gastos].sort((a, b) => b.monto - a.monto).slice(0, 5);
+    if (premium) {
+      const top = lineasSueltas(visto.gastos).sort((a, b) => b.monto - a.monto).slice(0, 5);
       html += `<div class="pm-tarjeta">
-        <h4>${t('Una categoría en el tiempo')} <span class="sello-mini">👑</span></h4>
-        <div class="chips">${todas.map((c) => `<button type="button" class="chip${c.id === catElegida ? ' activo' : ''}" data-cat="${c.id}">${c.emoji} ${esc(t(c.nombre))}</button>`).join('')}</div>
-        ${barras(meses, valores, { elegido: mesCat, actual, promedio: promedioCat })}
-        <p class="ayuda">${t('{cat}: {promedio} por mes en promedio; en {mes}, {monto}.', {
-          cat: `${cat.emoji} ${esc(t(cat.nombre))}`,
-          promedio: plata(promedioCat),
-          mes,
-          monto: plata(esteMes),
-        })}</p>
-      </div>
-      <div class="pm-tarjeta">
         <h4>${t('Los gastos más grandes de {mes}', { mes })}</h4>
         ${top.length ? `<ul class="top-gastos">${top.map((l) => {
           const pct = visto.total ? Math.round((l.monto / visto.total) * 100) : 0;
           return `<li><span>${esc(l.emoji || '💸')} ${esc(l.nombre)}</span><b>${plata(l.monto)}</b><i style="width:${pct}%"></i><small>${pct}%</small></li>`;
         }).join('')}</ul>` : `<p class="ayuda">${t('Todavía no hay gastos en este mes.')}</p>`}
       </div>`;
-    } else if (!premium) {
-      html += candado(['12 meses para atrás', 'El gráfico de cada categoría mes a mes', 'Tu promedio, tu mes más caro y tus gastos más grandes']);
+    } else {
+      html += candado(['12 meses para atrás', 'Tu promedio, tu mes más caro y tus gastos más grandes']);
     }
     return html;
   };
@@ -660,10 +847,21 @@ export function montarMetricas(
     }
     if (e.target.closest('[data-ir-premium]')) return alPremium();
     if (e.target.closest('[data-abrir-cajon]')) return alCajon();
-    if (mes) mesCat = mes.dataset.mes;
-    else if (cat) catElegida = cat.dataset.cat;
+    if (e.target.closest('[data-preguntar-mona]')) return alMona(resumenParaMona(meses, actual, { premium }));
+    const chip = e.target.closest('[data-chip-cat]');
+    if (chip) {
+      const id = chip.dataset.chipCat;
+      // La última prendida no se apaga: el gráfico quedaría vacío.
+      if (apagadas.has(id)) apagadas.delete(id);
+      else if (apagadas.size < seriesPorCategoria(meses).length - 1) apagadas.add(id);
+      else return;
+    } else if (e.target.closest('[data-todas-cat]')) apagadas.clear();
+    else if (mes) mesCat = mes.dataset.mes;
+    else if (cat) catAbierta = catAbierta === cat.dataset.cat ? null : cat.dataset.cat;
     else return;
     pintar();
+    if (cat && catAbierta && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      caja.querySelector('.cat-detalle')?.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
   };
   // Lo que la persona desplegó sigue abierto al cambiar de mes. `toggle` no burbujea.
   if (!caja.dataset.toggleTipos) {

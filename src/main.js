@@ -2618,6 +2618,15 @@ $('boton-metricas').addEventListener('click', unaVez(async () => {
       pantalla.scrollTo({ top: 0, behavior: 'smooth' });
     },
     alCajon: () => abrirCajon(),
+    // "¿Cómo gasto menos?" (Fede, 30/12/2026): el chat de siempre, arriba de las métricas, con
+    // el resumen de los meses para Mona y la primera pregunta ya hecha.
+    alMona: (resumen) => {
+      sonar('toque');
+      contextoChat = resumen;
+      abrirChat();
+      $('form-chat').texto.value = t('Mirá mis gastos de estos meses: ¿en qué se me va la plata y cómo puedo gastar menos?');
+      $('form-chat').requestSubmit();
+    },
     alPremium: () => {
       pantalla.close();
       abrirPremium(t('Con Premium ves 12 meses para atrás y cada categoría en el tiempo.'));
@@ -2642,6 +2651,8 @@ function avisoMetricas(texto, animo) {
 // ---------- Chat con Mona (S3) y voz (S4) ----------
 
 const chat = [];
+// El resumen de Métricas que Mona tiene a mano en esta charla, si se abrió desde ahí.
+let contextoChat = null;
 /** `alFinal`: baja hasta el último mensaje (uno nuevo); al confirmar una propuesta vieja, no. */
 function pintarChat(alFinal = true) {
   const caja = $('chat');
@@ -2908,6 +2919,7 @@ $('form-chat').addEventListener('submit', async (e) => {
     const r = await api('POST', '/asistente', {
       mensajes: chat.filter((m) => m !== pensando && m.texto && m.texto !== '…').map((m) => ({ rol: m.rol, texto: m.texto })),
       ...(foto ? { imagen: { tipo: foto.tipo, datos: foto.datos } } : {}),
+      ...(contextoChat ? { contexto: contextoChat } : {}),
     });
     chat.pop();
     if (r.requierePremium) {

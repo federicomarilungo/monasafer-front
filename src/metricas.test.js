@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ahorroHistorico, ahorroProyectado, armarMeses, ritmoReciente, categoriaDe, guardadoPorMes, lineasPorTipo, porCategoria, porTipo, ritmoDeAhorro, sobraPorMes } from './metricas.js';
+import { detalleCategoria, lecturaDelMes, lineasSueltas, resumenParaMona, seriesPorCategoria, ahorroHistorico, ahorroProyectado, armarMeses, ritmoReciente, categoriaDe, guardadoPorMes, lineasPorTipo, porCategoria, porTipo, ritmoDeAhorro, sobraPorMes } from './metricas.js';
 import { datosDemo } from './demo.js';
+import { cambiarIdioma } from './i18n.js';
 
 const hoy = new Date(2026, 9, 15);
 
@@ -134,4 +135,54 @@ test('para adelante se miran 3 meses aunque para atrás sean 12', () => {
   const datos = { perfil: { saldo: 0 }, gastos: [], estados: [], usos: [] };
   const meses = armarMeses(datos, new Date('2026-12-24T12:00:00'), 12, [], 3);
   assert.deepEqual(meses.filter((m) => !m.pasado).map((m) => m.mes), ['2026-12', '2027-01', '2027-02', '2027-03']);
+});
+
+// En qué se te va la plata (Fede, 30/12/2026)
+const visa = { tipo: 'grupo', nombre: 'Visa', emoji: '💳', monto: 1000, items: [{ nombre: 'Cena', emoji: '🍺', monto: 300 }, { nombre: 'Remera', emoji: '👕', monto: 200 }] };
+
+test('los grupos se abren: cada compra va a su categoría y lo que falta queda en el grupo', () => {
+  const ls = lineasSueltas([visa, { nombre: 'Alquiler', emoji: '🏠', monto: 400 }]);
+  assert.deepEqual(ls.map((l) => [l.nombre, l.monto, l.en]), [['Cena', 300, 'Visa'], ['Remera', 200, 'Visa'], ['Visa', 500, undefined], ['Alquiler', 400, undefined]]);
+  assert.deepEqual(porCategoria(ls).map((c) => [c.cat.id, c.monto]), [['finanzas', 500], ['casa', 400], ['ocio', 300], ['ropa', 200]]);
+});
+
+test('series por categoría alineadas con los meses y la lectura del mes', () => {
+  const meses = [
+    { mes: '2026-10', gastos: [{ nombre: 'Alquiler', emoji: '🏠', monto: 400 }, { nombre: 'Regalo', emoji: '🦄', monto: 100 }] },
+    { mes: '2026-11', gastos: [{ nombre: 'Alquiler', emoji: '🏠', monto: 400 }, { nombre: 'Regalo', emoji: '🦄', monto: 100 }] },
+    { mes: '2026-12', gastos: [{ nombre: 'Alquiler', emoji: '🏠', monto: 400 }, { nombre: 'Regalos', emoji: '🦄', monto: 900 }] },
+  ];
+  const series = seriesPorCategoria(meses);
+  assert.deepEqual(series.map((s) => [s.cat.id, s.valores]), [['casa', [400, 400, 400]], ['otros', [100, 100, 900]]]);
+  const l = lecturaDelMes(meses, series, 2);
+  assert.equal(l.total, 1300);
+  assert.equal(l.promedio, 500);
+  assert.equal(l.vsPromedio, 160);
+  assert.equal(l.pesada.cat.id, 'otros');
+  assert.deepEqual([l.subio.cat.id, l.subio.dif], ['otros', 800]);
+  // Con Otros apagado, diciembre es como siempre.
+  const sinOtros = lecturaDelMes(meses, series.filter((s) => s.cat.id !== 'otros'), 2);
+  assert.equal(sinOtros.vsPromedio, 0);
+  assert.equal(sinOtros.subio, null);
+});
+
+test('el detalle de una categoría lista sus gastos de mayor a menor', () => {
+  cambiarIdioma('es');
+  const html = detalleCategoria(categoriaDe('🦄'), [{ nombre: 'Peaje', monto: 100 }, { nombre: 'Regalos', monto: 900 }], { total: 2000, promedio: 100, mes: 'diciembre' });
+  assert.ok(html.indexOf('Regalos') < html.indexOf('Peaje'));
+  assert.match(html, /el 50% de lo que gastaste/);
+  assert.match(html, /▲ 900%/);
+});
+
+test('el resumen para Mona trae cada mes con sus categorías y gastos', () => {
+  cambiarIdioma('es');
+  const meses = [
+    { mes: '2026-11', total: 500, gastos: [{ nombre: 'Alquiler', emoji: '🏠', monto: 400 }, { nombre: 'Regalo', emoji: '🦄', monto: 100 }] },
+    { mes: '2026-12', total: 1300, gastos: [visa] },
+  ];
+  const r = resumenParaMona(meses, '2026-12');
+  assert.match(r, /Noviembre[^\n]*\[cerrado\]/i);
+  assert.match(r, /\[mes actual, lo anotado\]/);
+  assert.match(r, /Cena/);
+  assert.ok(r.length <= 6000);
 });

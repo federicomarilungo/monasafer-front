@@ -1019,3 +1019,45 @@ details[open] > summary.tipo-fila b::after { content: ' ▴'; }
 /* Con la carita entra justo con todos los íconos en 360 px: la letra baja un poco en el celular. */
 .cabecera .logo { font-size: clamp(20px, 6vw, 1.9rem); }
 @media (min-width: 860px) { .cabecera .logo { font-size: 2.2rem; } }
+
+/* En qué se te va la plata (Fede, 30/12/2026): un color por categoría, en el gráfico apilado,
+   los chips, la lista del mes y el detalle. */
+.c-casa { --cat: #e07a5f; } .c-comida { --cat: #e9b824; } .c-transporte { --cat: #3fa7d6; }
+.c-servicios { --cat: #9b6bdf; } .c-finanzas { --cat: #e5484d; } .c-ropa { --cat: #f08a3c; }
+.c-salud { --cat: #2f9e6b; } .c-educacion { --cat: #4f6fe0; } .c-familia { --cat: #c86fc9; }
+.c-ocio { --cat: #ff6fa5; } .c-viajes { --cat: #22b8a6; } .c-otros { --cat: #a98467; }
+.grafico.apilado .capa { fill: var(--cat); stroke: var(--tarjeta); stroke-width: 1; }
+.grafico.apilado .marco { fill: none; stroke: none; }
+.grafico.apilado g.estimado .capa { fill-opacity: 0.4; }
+.grafico.apilado g.estimado .marco { stroke: var(--suave); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.grafico.apilado g.elegido .marco { stroke: var(--banana); stroke-width: 3; stroke-dasharray: none; }
+.grafico rect.cat { fill: var(--cat); }
+.chips-cat .chip { display: inline-flex; align-items: center; gap: 5px; }
+.chips-cat .chip i { width: 10px; height: 10px; border-radius: 3px; background: var(--cat); }
+.chips-cat .chip:not(.activo) { opacity: 0.5; text-decoration: line-through; }
+.chips-cat .chip.activo { background: color-mix(in srgb, var(--cat) 22%, var(--tarjeta)); border-color: var(--cat); color: var(--texto); }
+.chips-cat [data-todas-cat] { opacity: 1; text-decoration: none; }
+.lectura { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.pm-elegido .cambio { font-size: 0.8rem; font-weight: 800; border-radius: 99px; padding: 1px 7px; background: color-mix(in srgb, var(--selva) 25%, transparent); }
+.pm-elegido .cambio.sube, .cat-resumen .cambio.sube { background: color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--rojo); }
+.cat-resumen .cambio { font-weight: 800; border-radius: 99px; padding: 0 6px; background: color-mix(in srgb, var(--selva) 25%, transparent); }
+.categorias li > span small { color: var(--suave); font-weight: 600; font-size: 0.75rem; }
+.categorias i.punto { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--cat); }
+.categorias li > i[class^='c-'] { background: var(--cat); }
+.categorias li.cat-detalle { display: block; cursor: default; background: var(--fondo); border-radius: 0 0 12px 12px; padding: 10px; margin: -8px -6px 0; }
+.cat-resumen { margin: 0 0 8px; font-size: 0.88rem; }
+.cat-gastos li > span small { display: block; color: var(--suave); font-size: 0.72rem; font-weight: 600; }
+.cat-detalle .grafico { max-height: 120px; margin-top: 6px; }
+.pm-mona {
+  display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 10px; text-align: left; width: 100%;
+  font: inherit; color: #2b1d10; cursor: pointer; border: 0; border-radius: 18px; padding: 10px 14px;
+  background: linear-gradient(135deg, #ffd23f, #ffb347); box-shadow: 0 5px 0 #c98a00;
+}
+.pm-mona span:nth-child(2) { display: grid; gap: 2px; }
+.pm-mona b { font-family: 'Baloo 2', sans-serif; font-size: 1.1rem; }
+.pm-mona small { font-weight: 700; font-size: 0.82rem; opacity: 0.85; }
+.pm-mona em { font-style: normal; font-size: 1.5rem; }
+.pm-mona:active { transform: translateY(3px); box-shadow: 0 2px 0 #c98a00; }
+.categorias { grid-template-columns: minmax(0, 1fr); }
+.categorias li.cat-detalle { min-width: 0; overflow: hidden; }
+.cat-detalle .grafico-scroll { max-width: 100%; }
