@@ -806,7 +806,7 @@ export function montarMetricas(
       <section class="pm-seccion" data-seccion="gastos">${gastosHtml()}</section>
       <section class="pm-seccion" data-seccion="ahorros">${ahorrosHtml()}</section></div>`;
     caja.querySelectorAll('.grafico-scroll').forEach((s, i) => {
-      if (!primera && scrolls[i] != null) s.scrollLeft = scrolls[i];
+      if (!primera && scrolls[i] != null && !s.closest('.cat-detalle')) s.scrollLeft = scrolls[i];
       else s.scrollLeft = Math.max(0, Number(s.dataset.hoyX) - s.clientWidth / 2);
     });
     if (primera) caja.querySelectorAll('[data-contar]').forEach((el) => contar(el, { ahorro: fmt }));

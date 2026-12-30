@@ -27,3 +27,19 @@ export function datosDemo(hoy = new Date()) {
     ],
   };
 }
+
+/**
+ * Cuándo se pagó o usó cada cosa en la demo (para el resumen por día del mes): un día
+ * inventado pero fijo para cada gasto, hasta hoy en el mes en curso.
+ */
+export function movimientosDemo(datos, mes, hoy = new Date()) {
+  const actual = mesDe(hoy);
+  const [a, m] = mes.split('-').map(Number);
+  const tope = mes === actual ? hoy.getDate() : new Date(a, m, 0).getDate();
+  const dia = (texto) => ([...texto].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % tope) + 1;
+  const fecha = (texto) => new Date(a, m - 1, dia(texto), 12).toISOString();
+  return [
+    ...datos.estados.filter((e) => e.mes === mes && e.pagado).map((e) => ({ tipo: 'pago', gastoId: e.gastoId, fecha: fecha(e.gastoId), monto: 0 })),
+    ...datos.usos.filter((u) => u.mes === mes).map((u, i) => ({ tipo: 'uso', gastoId: u.gastoId, fecha: fecha(`${u.gastoId}${i}`), monto: u.monto })),
+  ];
+}
