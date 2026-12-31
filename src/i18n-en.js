@@ -964,4 +964,5 @@ export const EN = {
   "¿Cuánto me sobra este mes?": "How much will I have left this month?",
   "¿Cuánto me queda de mis reservas?": "How much is left in my budgets?",
   "¿Llego a fin de mes?": "Will I make it to the end of the month?",
+  "¿Cuándo empieza?": "When does it start?",
 };

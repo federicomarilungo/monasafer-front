@@ -1140,9 +1140,16 @@ const forma = { duracion: 'mes', meses: 3, reserva: false, modo: 'proporcional',
 
 function mesInicioDelForm() {
   if (!gastoEditado && forma.pague) return mesActual;
-  if (!gastoEditado && forma.enTarjeta) return sumarMeses(estado.mesVisto, forma.mesTarjeta);
+  if (!gastoEditado && (forma.enTarjeta || enCuotas())) return sumarMeses(estado.mesVisto, forma.mesTarjeta);
   return gastoEditado?.mesInicio ?? estado.mesVisto;
 }
+
+/**
+ * Un gasto nuevo de varios meses que no es reserva ni grupo: casi siempre son cuotas, y la
+ * primera viene el mes que viene (Fede, 31/12: "es lo más normal"). Se elige como el resumen
+ * de una tarjeta, con el mes siguiente marcado; se puede pasar a este mes.
+ */
+const enCuotas = () => !gastoEditado && !forma.pague && !forma.enTarjeta && !forma.reserva && !forma.grupo && forma.duracion === 'hasta';
 
 function pintarForma() {
   document.querySelectorAll('[data-duracion]').forEach((b) => b.classList.toggle('activo', b.dataset.duracion === forma.duracion));
@@ -1153,10 +1160,12 @@ function pintarForma() {
     b.dataset.t = textos[b.dataset.duracion];
     b.textContent = t(b.dataset.t);
   });
-  $('campo-mes-tarjeta').hidden = !forma.enTarjeta || !!gastoEditado;
-  if (forma.enTarjeta) {
+  const cuotas = enCuotas();
+  $('campo-mes-tarjeta').hidden = !(forma.enTarjeta || cuotas) || !!gastoEditado;
+  $('campo-mes-tarjeta').querySelector('legend').textContent = cuotas ? t('¿Cuándo empieza?') : t('¿En qué resumen entra?');
+  if (forma.enTarjeta || cuotas) {
     // Con el resumen de este mes ya pagado, la compra va al siguiente.
-    const pagada = tarjetaPagadaEn(forma.enGrupo.id, estado.mesVisto);
+    const pagada = forma.enTarjeta && tarjetaPagadaEn(forma.enGrupo.id, estado.mesVisto);
     document.querySelectorAll('[data-mes-tarjeta]').forEach((b) => {
       const n = Number(b.dataset.mesTarjeta);
       const mes = nombreMes(sumarMeses(estado.mesVisto, n)).split(' ')[0];
@@ -1224,7 +1233,7 @@ function pintarForma() {
  */
 function pintarMesDelGasto() {
   const caja = $('mes-del-gasto');
-  caja.hidden = !!gastoEditado || forma.pague || forma.enTarjeta;
+  caja.hidden = !!gastoEditado || forma.pague || forma.enTarjeta || enCuotas();
   if (caja.hidden) return;
   const inicio = mesInicioDelForm();
   const otro = inicio !== mesActual;
@@ -1355,7 +1364,8 @@ function abrirGasto(g = null, enGrupo = null, pague = false) {
   // Lo que pagás hoy con la tarjeta te viene el mes que viene (Fede, 4/11): por defecto, el
   // resumen siguiente y de una vez. Si fuiste a mirar otro mes, ese.
   forma.enTarjeta = enTarjeta;
-  forma.mesTarjeta = estado.mesVisto === mesActual || tarjetaPagadaEn(enGrupo?.id, estado.mesVisto) ? 1 : 0;
+  // Fuera de una tarjeta, unas cuotas arrancan el mes que viene (Fede, 31/12).
+  forma.mesTarjeta = !enTarjeta || estado.mesVisto === mesActual || tarjetaPagadaEn(enGrupo?.id, estado.mesVisto) ? 1 : 0;
   forma.tarjeta = esTarjeta(g) ? g.tarjeta : null;
   if (forma.tarjeta) pintarMarcas(document.querySelector('[data-marcas="editar"]'), forma.tarjeta, (m) => (forma.tarjeta = m));
   pintarForma();
