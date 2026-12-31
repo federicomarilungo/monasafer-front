@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { historial, montoBase, partirBalance, proyectar, restanteReserva, sumarMeses } from './motor.js';
+import { consumidoPorDias, historial, montoBase, partirBalance, proyectar, restanteReserva, sumarMeses } from './motor.js';
 
 const USD = (n) => Math.round(n * 100);
 const hoy = new Date(2026, 9, 15);
+
+test('reserva que bajaba sola y pasa a manual: mismo caso que el back (Fede, 30/12)', () => {
+  const dia30 = new Date(2026, 11, 30, 20, 58);
+  const consumido = consumidoPorDias(80000000, 2000000, '2026-12', dia30);
+  assert.equal(consumido, 80000000 - 2000000 - Math.round(80000000 / 31));
+  assert.equal(restanteReserva(80000000, 'manual', 2000000 + consumido + 2350000, '2026-12', dia30), 230645);
+  assert.equal(consumidoPorDias(USD(200), USD(150), '2026-10', hoy), 0);
+  assert.equal(consumidoPorDias(USD(200), 0, '2026-11', hoy), 0);
+});
 
 test('suma meses cruzando el año', () => {
   assert.equal(sumarMeses('2026-11', 3), '2027-02');

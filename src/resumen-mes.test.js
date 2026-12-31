@@ -69,3 +69,12 @@ test('para las categorías se abren los grupos', () => {
   const nombres = abiertos(lineas).map((l) => l.nombre).sort();
   assert.deepEqual(nombres, ['Alquiler', 'Cine', 'Súper', 'Zapas']);
 });
+
+test('lo que bajó con los días se reparte del 1 al día en que pasó a "cargo cada uso"', () => {
+  const lineas = [{ gastoId: 'comida', nombre: 'Comida', emoji: '🍔', tipo: 'reserva', monto: 1000, pagado: false, usado: 1000 }];
+  const d = porDia(lineas, [
+    { tipo: 'uso', gastoId: 'comida', fecha: new Date(2026, 11, 4, 12).toISOString(), monto: 900, porDias: true },
+    { tipo: 'uso', gastoId: 'comida', fecha: new Date(2026, 11, 4, 13).toISOString(), monto: 100 },
+  ], '2026-12');
+  assert.deepEqual(d.dias.slice(0, 5).map((x) => x.total), [225, 225, 225, 325, 0]);
+});

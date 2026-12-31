@@ -110,8 +110,9 @@ export const EN = {
   'Cargá cada uso y Mona lo resta.': 'Log each use and Mona subtracts it.',
   'Cargar un uso': 'Log a use',
   'Los usos se cargan en el mes de hoy.': 'Uses are logged in the current month.',
-  'Baja sola con los días del mes. Si cargás un uso, desde este mes pasa a "cargo cada uso" y queda lo que no usaste.':
-    'It goes down by itself as the month passes. If you log a use, from this month on it becomes "I log each use" and what you didn\'t use stays.',
+  'Baja sola con los días del mes. Si cargás un uso, desde este mes pasa a "cargo cada uso": lo que ya bajó cuenta como usado y cada uso resta desde ahí.':
+    'It goes down by itself as the month passes. If you log a use, from this month on it becomes "I log each use": what already went down counts as used and each use subtracts from there.',
+  'Lo que bajó con los días': 'What went down as the days passed',
   'En {mes} vas a tener {monto} reservados.': 'In {mes} you will have {monto} set aside.',
 
   // Plata

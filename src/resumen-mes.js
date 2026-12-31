@@ -44,7 +44,7 @@ function diaEn(mes, iso) {
 
 /**
  * Reparte lo gastado del mes por día. Un pago va entero al día en que se pagó; una reserva,
- * cada uso a su día; lo de adentro de un grupo pagado sin pago propio, al día del grupo.
+ * cada uso a su día (lo que bajó con los días, repartido hasta ese día); lo de adentro de un grupo pagado sin pago propio, al día del grupo.
  * Lo que se pagó antes de que empezara el mes (pagar por adelantado) va en `antes`, y lo que
  * no tiene fecha (en un mes pasado, un fijo que no se marcó como pagado) en `sinDia`.
  */
@@ -75,7 +75,14 @@ export function porDia(lineas, movimientos, mes) {
     }
     const fecha = pagos.get(l.gastoId);
     if (fecha) return poner(diaEn(mes, fecha), l, l.monto, en);
-    for (const u of usos.get(l.gastoId) ?? []) puesto += poner(diaEn(mes, u.fecha), l, Math.min(u.monto, l.monto - puesto), en);
+    for (const u of usos.get(l.gastoId) ?? []) {
+      const monto = Math.min(u.monto, l.monto - puesto);
+      const dia = diaEn(mes, u.fecha);
+      // Lo que bajó con los días hasta pasar a "cargo cada uso" se reparte del 1 a ese día.
+      if (u.porDias && typeof dia === 'number') {
+        for (let i = 1; i <= dia; i++) puesto += poner(i, l, Math.floor((monto * i) / dia) - Math.floor((monto * (i - 1)) / dia), en);
+      } else puesto += poner(dia, l, monto, en);
+    }
     return puesto + poner(diaEn(mes, fechaGrupo), l, l.monto - puesto, en);
   };
   for (const l of lineas) repartir(l, null);

@@ -1,5 +1,5 @@
 import './estilos.css';
-import { historial, ingresoDelMes, mesDe, montoBase, partirBalance, resumenDelMes, sumarMeses, vigente } from './motor.js';
+import { consumidoPorDias, historial, ingresoDelMes, mesDe, montoBase, partirBalance, resumenDelMes, sumarMeses, vigente } from './motor.js';
 import { animoPara, cosquillas, frases, svgMono } from './mono.js';
 import { datosDemo, movimientosDemo } from './demo.js';
 import { lineasGastadas, pintarResumenMes } from './resumen-mes.js';
@@ -345,7 +345,9 @@ const acciones = {
     ejecutar(
       () => (id ? api('PATCH', `/gastos/${id}`, g) : api('POST', '/gastos', g)),
       (d) => {
-        if (id) Object.assign(d.gastos.find((x) => x.id === id), g);
+        const previo = id && d.gastos.find((x) => x.id === id);
+        if (previo && previo.tipo === 'reserva' && previo.modoReserva !== 'manual' && g.modoReserva === 'manual') anotarLoQueBajo(d, previo);
+        if (id) Object.assign(previo, g);
         else d.gastos.push({ ...g, id: `demo-${Date.now()}` });
       },
     ),
@@ -583,6 +585,21 @@ function etiquetaTipo(l, g) {
   if (!soloEste && l.monto === 0 && g?.monto) return t('salteado este mes');
   if (l.tipo !== 'reserva') return duracion;
   return `${t('reserva')} · ${g?.modoReserva === 'manual' ? t('cargás los usos') : t('baja con los días')} · ${duracion}`;
+}
+
+/**
+ * En la demo, lo mismo que hace el back al pasar a "cargo cada uso" una reserva que bajaba
+ * sola: lo que ya bajó con los días queda como un uso sin saldo, así no vuelve a llenarse.
+ */
+function anotarLoQueBajo(d, g) {
+  if (!vigente(g, mesActual)) return;
+  const e = d.estados.find((x) => x.gastoId === g.id && x.mes === mesActual);
+  if (e?.pagado) return;
+  const monto = e?.montoDelMes ?? montoBase(g, mesActual);
+  const usado = d.usos.filter((u) => u.gastoId === g.id && u.mes === mesActual).reduce((s, u) => s + u.monto, 0);
+  const consumido = consumidoPorDias(monto, usado, mesActual, new Date());
+  if (consumido > 0)
+    d.usos.push({ id: `demo-${Date.now()}-dias`, gastoId: g.id, mes: mesActual, monto: consumido, nota: '', sinSaldo: true, porDias: true, fecha: new Date().toISOString() });
 }
 
 function filaGasto(l) {
@@ -2054,7 +2071,7 @@ async function abrirReserva(l, g, aCargar = false) {
   $('texto-reserva').textContent = esActual
     ? queda < 0
       ? t('Te pasaste por {pasado} (usaste {usado} de {monto}). Ya salió de tu saldo, así que el balance está bien; capaz conviene subir la reserva.', { pasado: plata(-queda), usado: plata(l.usado), monto: plata(l.monto) })
-      : `${t('Quedan {queda} de {monto}.', { queda: plata(queda), monto: plata(l.monto) })} ${manual ? t('Cargá cada uso y Mona lo resta.') : t('Baja sola con los días del mes. Si cargás un uso, desde este mes pasa a "cargo cada uso" y queda lo que no usaste.')}`
+      : `${t('Quedan {queda} de {monto}.', { queda: plata(queda), monto: plata(l.monto) })} ${manual ? t('Cargá cada uso y Mona lo resta.') : t('Baja sola con los días del mes. Si cargás un uso, desde este mes pasa a "cargo cada uso": lo que ya bajó cuenta como usado y cada uso resta desde ahí.')}`
     : `${t('En {mes} vas a tener {monto} reservados.', { mes: nombreMes(estado.mesVisto), monto: plata(l.monto) })}${manual ? ' ' + t('Los usos se cargan en el mes de hoy.') : ''}`;
   // Fede (24/10): toda reserva del mes de hoy acepta usos, no solo las de "cargo cada uso".
   const puedeUsar = esActual && !l.pagado;
@@ -2067,7 +2084,7 @@ async function abrirReserva(l, g, aCargar = false) {
     $('lista-usos').replaceChildren(
       ...usos.map((u) => {
         const li = document.createElement('li');
-        li.textContent = `${u.nota || t('Uso')} · ${plata(u.monto)}`;
+        li.textContent = `${u.porDias ? t('Lo que bajó con los días') : u.nota || t('Uso')} · ${plata(u.monto)}`;
         return li;
       }),
     );

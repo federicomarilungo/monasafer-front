@@ -40,6 +40,6 @@ export function movimientosDemo(datos, mes, hoy = new Date()) {
   const fecha = (texto) => new Date(a, m - 1, dia(texto), 12).toISOString();
   return [
     ...datos.estados.filter((e) => e.mes === mes && e.pagado).map((e) => ({ tipo: 'pago', gastoId: e.gastoId, fecha: fecha(e.gastoId), monto: 0 })),
-    ...datos.usos.filter((u) => u.mes === mes).map((u, i) => ({ tipo: 'uso', gastoId: u.gastoId, fecha: fecha(`${u.gastoId}${i}`), monto: u.monto })),
+    ...datos.usos.filter((u) => u.mes === mes).map((u, i) => ({ tipo: 'uso', gastoId: u.gastoId, fecha: u.fecha ?? fecha(`${u.gastoId}${i}`), monto: u.monto, ...(u.porDias ? { porDias: true } : {}) })),
   ];
 }
