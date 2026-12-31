@@ -411,6 +411,10 @@ body {
 .chat-adjunto button { border: 0; background: none; font: inherit; color: var(--suave); cursor: pointer; font-size: 1.1rem; }
 .propuesta { background: var(--tarjeta); border: 2px dashed var(--banana); border-radius: 14px; padding: 8px 10px; display: grid; gap: 8px; color: var(--texto); }
 .chat-adjunto { flex: none; }
+/* Atajos del chat (Fede, 31/12): una fila que se desliza, así no tapa la charla en el celular. */
+.chat-atajos { flex: none; flex-wrap: nowrap; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; }
+.chat-atajos[hidden] { display: none; }
+.chat-atajos .chip { flex: none; white-space: nowrap; }
 .chat-entrada { display: flex; gap: 8px; align-items: flex-end; flex: none; }
 /* 16 px como mínimo: con menos, Safari hace zoom al tocarlo. Crece hasta 4 renglones (menos si la pantalla es baja). */
 .chat-entrada textarea {

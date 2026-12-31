@@ -15,6 +15,7 @@ import { cambiarTema, TEMAS, temaActual } from './tema.js';
 import { abrirAhorrar, abrirCajon, cargarCajon, cargarCartera, iniciarCajon, resumenCajon } from './cajon.js';
 import { abrirComentarios, iniciarComentarios } from './comentarios.js';
 import { gastadoDelMes } from './gastado.js';
+import { estadoParaMona } from './estado-mona.js';
 import { convertirHoy } from './cajon.js';
 import {
   abrirCuenta,
@@ -1398,15 +1399,55 @@ function pintarSale() {
  */
 async function pagueAlgo(g) {
   const tarjeta = opcionesSale().find((o) => o.id === forma.sale)?.tarjeta;
-  if (tarjeta) {
-    const mes = nombreMes(mesTarjetaGaste()).split(' ')[0].toLowerCase();
-    await acciones.guardarGasto(null, { ...g, grupoId: tarjeta.id, mesInicio: mesTarjetaGaste() });
-    $('frase').textContent = t('Anotado en {tarjeta}: lo pagás en {mes} 💳', { tarjeta: tarjeta.nombre, mes });
-    alertaSuave(t('Anotado en {tarjeta}: lo pagás en {mes}', { tarjeta: tarjeta.nombre, mes }), '💳');
-    return true;
-  }
+  if (tarjeta) return anotarEnTarjeta(g, tarjeta);
   const origen = await origenDeCuenta(forma.sale, g.monto);
   if (!origen) throw new Error(t('Sin cotización de {moneda} hoy', { moneda: cuentaDe(forma.sale)?.moneda ?? '' }));
+  return paguePaso2(g, origen);
+}
+
+/** Lo que se pagó con una tarjeta va adentro, en el resumen que viene (se paga con el total). */
+async function anotarEnTarjeta(g, tarjeta) {
+  const mes = nombreMes(mesTarjetaGaste()).split(' ')[0].toLowerCase();
+  await acciones.guardarGasto(null, { ...g, grupoId: tarjeta.id, mesInicio: mesTarjetaGaste() });
+  $('frase').textContent = t('Anotado en {tarjeta}: lo pagás en {mes} 💳', { tarjeta: tarjeta.nombre, mes });
+  alertaSuave(t('Anotado en {tarjeta}: lo pagás en {mes}', { tarjeta: tarjeta.nombre, mes }), '💳');
+  return true;
+}
+
+/**
+ * "Pagué algo" que propone Mona (Fede, 31/12: que valide como a mano): el paso 1 del Gasté
+ * (de qué cuenta o con qué tarjeta) en la hoja de origen y después el mismo paso 2.
+ * `cuentaId`: la que nombró la persona, queda marcada. Devuelve false si se canceló.
+ */
+async function pagueAlgoDeMona(g, cuentaId = null) {
+  const tarjetas = g.grupoId ? [] : opcionesSale().filter((o) => o.tarjeta).map((o) => o.tarjeta);
+  const mesT = nombreMes(mesTarjetaGaste()).split(' ')[0].toLowerCase();
+  const r = await elegirOrigen(g.monto, `${g.emoji || '💸'} ${g.nombre} · ${plata(g.monto)}`, {
+    ayuda: tarjetas.length ? t('¿De dónde sale?') : null,
+    preferida: cuentaId,
+    extras: [
+      {
+        titulo: t('Con tarjeta'),
+        items: tarjetas.map((x) => ({
+          tipo: 'tarjeta', tarjeta: x, emoji: '💳', nombre: x.nombre,
+          detalle: t('Lo pagás en {mes}', { mes: mesT }),
+          resumen: t('Anotado en {tarjeta}: lo pagás en {mes}', { tarjeta: x.nombre, mes: mesT }),
+        })),
+      },
+    ],
+  });
+  if (!r) return false;
+  if (r.destino?.tipo === 'tarjeta') return anotarEnTarjeta(g, r.destino.tarjeta);
+  // Ya en un grupo común (lo dijo la persona): queda pagado adentro, sin preguntar reservas.
+  if (g.grupoId) {
+    await acciones.crearPagado(g, r);
+    return true;
+  }
+  return paguePaso2(g, r);
+}
+
+/** Gasté, paso 2, con la cuenta ya elegida (`origen` como lo da elegirOrigen). */
+async function paguePaso2(g, origen) {
   const lineas = resumenDelMes(estado.datos, hoy, mesActual)?.gastos ?? [];
   const deLista = (id) => estado.datos.gastos.find((x) => x.id === id);
   const reservas = lineas
@@ -2723,7 +2764,8 @@ function pintarChat(alFinal = true) {
       }
       if (m.texto) {
         const p = document.createElement('p');
-        p.textContent = m.texto;
+        // Mona a veces marca **negritas**: acá es texto plano, sin los asteriscos.
+        p.textContent = m.texto.replace(/\*\*(.+?)\*\*/g, '$1');
         d.append(p);
       }
       for (const prop of m.propuestas ?? []) d.append(tarjetaPropuesta(prop));
@@ -2731,6 +2773,62 @@ function pintarChat(alFinal = true) {
     }),
   );
   caja.scrollTop = alFinal ? caja.scrollHeight : arriba;
+  pintarAtajos();
+}
+
+/**
+ * Lo más común, a un toque (Fede, 31/12: "quizá es tipo chatbot los features más comunes").
+ * Las preguntas se mandan solas; "Gasté…" y "Tengo que pagar…" dejan el comienzo escrito y la
+ * persona sigue tocando la caja (sin abrir el teclado solo). Solo al empezar la charla.
+ */
+function pintarAtajos() {
+  const el = $('chat-atajos');
+  const empezada = chat.some((m) => m.rol === 'usuario');
+  el.hidden = empezada;
+  if (empezada) return;
+  const hayReservas = (estado.datos?.gastos ?? []).some((g) => g.tipo === 'reserva' && vigente(g, mesActual));
+  const atajos = [
+    { texto: `🧾 ${t('Gasté…')}`, escribir: `${t('Gasté')} ` },
+    { texto: `📅 ${t('Tengo que pagar…')}`, escribir: `${t('Tengo que pagar')} ` },
+    { texto: `💰 ${t('¿Cuánto me sobra este mes?')}`, mandar: t('¿Cuánto me sobra este mes?') },
+    ...(hayReservas ? [{ texto: `🛒 ${t('¿Cuánto me queda de mis reservas?')}`, mandar: t('¿Cuánto me queda de mis reservas?') }] : []),
+    { texto: `🐒 ${t('¿Llego a fin de mes?')}`, mandar: t('¿Llego a fin de mes?') },
+  ];
+  el.replaceChildren(
+    ...atajos.map((a) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = a.texto;
+      b.addEventListener('click', () => {
+        sonar('toque');
+        cajaTexto.value = a.escribir ?? a.mandar;
+        crecerTexto();
+        if (a.mandar) $('form-chat').requestSubmit();
+      });
+      return b;
+    }),
+  );
+}
+
+/** Para Mona: lo que propuso y si se confirmó, así no lo vuelve a proponer. */
+function textoParaMona(m) {
+  const props = (m.propuestas ?? []).map((p) => `(Propuse: ${textoPropuesta(p)} — ${p.hecha ? 'la persona lo confirmó y ya está guardado' : 'todavía no lo confirmó'})`);
+  return [m.texto, ...props].filter(Boolean).join('\n');
+}
+
+/** Cómo está hoy, con los números de la pantalla (ver estado-mona.js). */
+function estadoDelMesParaMona() {
+  try {
+    return estadoParaMona(estado.datos, hoy, mesActual, {
+      plata,
+      nombreMes,
+      principal: { nombre: nombrePrincipal(), saldo: saldoPrincipal() },
+      cuentas: cuentas().map((c) => ({ emoji: c.emoji || '💳', nombre: c.nombre, texto: plataEn(c.saldo, c.moneda) })),
+    }).slice(0, 6000);
+  } catch {
+    return '';
+  }
 }
 
 function textoPropuesta(p) {
@@ -2780,13 +2878,12 @@ function tarjetaPropuesta(p) {
     b.disabled = true;
     try {
       if (p.accion === 'crear_gasto' && p.yaPagado) {
-        // "Pagué algo" desde el chat: nace pagado, de la cuenta que se elija.
-        const origen = await origenPara(p.gasto.nombre, p.gasto.monto);
-        if (!origen) {
+        // "Pagué algo" desde el chat: los mismos pasos que el Gasté a mano (cuenta o
+        // tarjeta, y después si lo restás de una reserva).
+        if (!(await pagueAlgoDeMona(p.gasto, p.cuentaId ?? null))) {
           b.disabled = false;
           return;
         }
-        await acciones.crearPagado(p.gasto, origen);
         sonar('moneda');
       } else if (p.accion === 'crear_gasto') await acciones.guardarGasto(null, p.gasto);
       else if (p.accion === 'pagar') {
@@ -2794,7 +2891,7 @@ function tarjetaPropuesta(p) {
         // La línea del mes (un grupo descuenta lo que le falta, no su estimado).
         const l = resumenDelMes(estado.datos, hoy, p.mes)?.gastos.find((x) => x.gastoId === p.gastoId) ?? { gastoId: p.gastoId, monto: estado.datos.gastos.find((g) => g.id === p.gastoId)?.monto ?? 0 };
         // Igual que a mano: con varias cuentas, de cuál sale.
-        const origen = await origenPara(p.nombre, cuantoPagar(l));
+        const origen = await elegirOrigen(cuantoPagar(l), t('Pagar {nombre} · {monto}', { nombre: p.nombre, monto: plata(cuantoPagar(l)) }), { preferida: p.cuentaId ?? null });
         if (!origen) {
           b.disabled = false;
           return;
@@ -2802,7 +2899,7 @@ function tarjetaPropuesta(p) {
         await acciones.pagar(l, true, origen);
         sonar('moneda');
       } else if (p.accion === 'usar_reserva') {
-        const origen = await elegirOrigen(p.monto, t('Usar {monto} de {nombre}', { monto: plata(p.monto), nombre: p.nombre }));
+        const origen = await elegirOrigen(p.monto, t('Usar {monto} de {nombre}', { monto: plata(p.monto), nombre: p.nombre }), { preferida: p.cuentaId ?? null });
         if (!origen) {
           b.disabled = false;
           return;
@@ -2831,7 +2928,18 @@ function tarjetaPropuesta(p) {
         }
       }
       else if (p.accion === 'cambiar_saldo') await acciones.guardarPlata(p.saldo - enOtras(), estado.datos.perfil.ingresoMensual ?? null);
-      else if (p.accion === 'sumar_ingreso') await acciones.sumarIngreso(p.monto, p.detalle);
+      else if (p.accion === 'sumar_ingreso') {
+        // Igual que "¿Te entró plata?": con varias cuentas, a cuál entra.
+        const destino = hayCuentas()
+          ? await elegirOrigen(p.monto, `🍌 ${t('Sumar {monto} a tu saldo', { monto: plata(p.monto) })}`, { preferida: p.cuentaId ?? null, entra: true, sinNinguna: true })
+          : { cuentaId: null, cantidad: null };
+        if (!destino) {
+          b.disabled = false;
+          return;
+        }
+        const enCuenta = destino.cuentaId && destino.cuentaId !== 'principal' ? destino.cuentaId : null;
+        await acciones.sumarIngreso(p.monto, p.detalle, enCuenta, enCuenta ? destino.cantidad : null);
+      }
       else if (p.accion === 'cambiar_ingreso') await acciones.guardarPlata(saldoPrincipal(), { monto: p.monto, diaCobro: p.diaCobro });
       else if (p.accion === 'cargar_cartera') {
         const cargadas = await cargarCartera(p.posiciones);
@@ -2970,8 +3078,12 @@ $('form-chat').addEventListener('submit', async (e) => {
   chat.push(pensando);
   pintarChat();
   try {
+    const estadoMona = estadoDelMesParaMona();
     const r = await api('POST', '/asistente', {
-      mensajes: chat.filter((m) => m !== pensando && m.texto && m.texto !== '…').map((m) => ({ rol: m.rol, texto: m.texto })),
+      mensajes: chat
+        .filter((m) => m !== pensando && m.texto !== '…' && (m.texto || m.propuestas?.length))
+        .map((m) => ({ rol: m.rol, texto: (m.rol === 'mona' ? textoParaMona(m) : m.texto).slice(0, 1000) })),
+      ...(estadoMona ? { estado: estadoMona } : {}),
       ...(foto ? { imagen: { tipo: foto.tipo, datos: foto.datos } } : {}),
       ...(contextoChat ? { contexto: contextoChat } : {}),
     });

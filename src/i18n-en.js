@@ -955,4 +955,13 @@ export const EN = {
   "Por categoría": "By category",
   "Tocá una categoría para ver sus gastos.": "Tap a category to see its expenses.",
   "Todos los gastos": "All expenses",
+  // Mona (31/12)
+  "Con tarjeta": "With a card",
+  "Lo pagás en {mes}": "You pay it in {mes}",
+  "Gasté…": "I spent…",
+  "Tengo que pagar…": "I have to pay…",
+  "Tengo que pagar": "I have to pay",
+  "¿Cuánto me sobra este mes?": "How much will I have left this month?",
+  "¿Cuánto me queda de mis reservas?": "How much is left in my budgets?",
+  "¿Llego a fin de mes?": "Will I make it to the end of the month?",
 };

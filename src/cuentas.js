@@ -196,7 +196,9 @@ export const leerUltima = () => {
  */
 // `entra` (Fede, 29/12): la plata entra en vez de salir (cobrar el sueldo); se pregunta siempre,
 // aunque haya una sola cuenta, para poder decir que no se sume a ninguna.
-export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, sinCuentas = false, entra = false } = {}) {
+// `preferida` (Fede, 31/12): la cuenta que nombró la persona en el chat con Mona; arranca marcada.
+// `sinNinguna`: sin la opción "a ninguna" (un ingreso extra siempre entra a alguna cuenta).
+export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, sinCuentas = false, entra = false, preferida = null, sinNinguna = false } = {}) {
   extras = extras.filter((x) => x.items.length);
   if (!hayCuentas() && !extras.length && !entra) return { cuentaId: null, cantidad: null };
   const opciones = [
@@ -208,7 +210,8 @@ export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, s
   // Tocar una cuenta la marca; Confirmar paga (Fede, 3/11). Arranca marcada la última usada.
   const ultima = leerUltima();
   const habilitadas = opciones.filter((o) => o.cantidad !== null);
-  let marcada = habilitadas.find((o) => (o.id ?? 'principal') === ultima) ?? habilitadas[0] ?? null;
+  let marcada =
+    habilitadas.find((o) => (o.id ?? 'principal') === preferida) ?? habilitadas.find((o) => (o.id ?? 'principal') === ultima) ?? habilitadas[0] ?? null;
   // `sinCuentas` (Gasté, paso 2): solo los extras; arranca marcado el que trae `marcada`.
   if (sinCuentas) marcada = null;
   const hoja = $('hoja-origen');
@@ -277,7 +280,7 @@ export async function elegirOrigen(monto, titulo, { extras = [], ayuda = null, s
       nodos.push(b);
     }
     // Fede, 6/11: queda pagado sin tocar ningún saldo (ya lo descontó, o lo pagó otro).
-    if (!sinCuentas)
+    if (!sinCuentas && !sinNinguna)
       nodos.push(
         entra
           ? boton(ninguna, `🚫 ${t('No sumar a ninguna cuenta')}`, t('Ya está en tu saldo: queda cobrado y nada cambia'))

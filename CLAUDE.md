@@ -23,3 +23,8 @@ proyecto en `proyecto/`: empezá por ahí.
    `mientrasGuarda` de `src/ocupado.js` (en el cajón, `enviar`): mientras espera la API, el
    form no vuelve a disparar y su botón queda apagado y latiendo. Si no, tocar varias veces
    creaba 3 gastos, bolsillos o cuentas.
+8. **Mona valida como a mano** (Fede, 31/12/2026): lo que propone se confirma con los mismos
+   pasos que la carga a mano (`pagueAlgoDeMona` reusa el Gasté: cuenta o tarjeta y después si
+   sale de una reserva; pagar, usar y sumar un ingreso preguntan la cuenta con `elegirOrigen`,
+   con la que nombró la persona marcada). Cada mensaje a `/asistente` lleva `estado`
+   (`src/estado-mona.js`): los números de la pantalla, para que conteste preguntas sin calcular.
