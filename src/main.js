@@ -16,6 +16,7 @@ import { abrirAhorrar, abrirCajon, cargarCajon, cargarCartera, iniciarCajon, res
 import { abrirComentarios, iniciarComentarios } from './comentarios.js';
 import { gastadoDelMes } from './gastado.js';
 import { estadoParaMona } from './estado-mona.js';
+import { pintarPanel } from './panel.js';
 import { convertirHoy } from './cajon.js';
 import {
   abrirCuenta,
@@ -188,6 +189,49 @@ $('cuenta-mejora').addEventListener('click', () => {
   $('hoja-cuenta').close();
   abrirComentarios('cuenta');
 });
+
+// Panel de uso (Fede, 31/12/2026): el botón aparece solo si el perfil trae `panel` (el back
+// además responde 404 a cualquier otro). También se abre con monasafer.com/#panel.
+async function cargarPanel() {
+  const el = $('panel');
+  el.setAttribute('aria-busy', 'true');
+  $('recargar-panel').disabled = true;
+  try {
+    pintarPanel(el, await api('GET', '/panel'));
+  } catch (err) {
+    el.innerHTML = `<p class="error">${err.message}</p>`;
+  } finally {
+    el.removeAttribute('aria-busy');
+    $('recargar-panel').disabled = false;
+  }
+}
+function abrirPanel() {
+  if (!estado.perfil?.panel) return;
+  const pantalla = $('pantalla-panel');
+  if (!pantalla.open) {
+    $('panel').innerHTML = '<p class="ayuda">Contando bananas… 🍌</p>';
+    pantalla.showModal();
+    history.pushState({ panel: true }, '');
+  }
+  sonar('toque');
+  cargarPanel();
+}
+$('cuenta-panel').addEventListener('click', () => {
+  $('hoja-cuenta').close();
+  abrirPanel();
+});
+$('recargar-panel').addEventListener('click', unaVez(cargarPanel));
+$('pantalla-panel').addEventListener('close', () => {
+  if (history.state?.panel) history.back();
+});
+window.addEventListener('popstate', () => {
+  if ($('pantalla-panel').open && !history.state?.panel) $('pantalla-panel').close();
+});
+function panelPorLink() {
+  if (location.hash !== '#panel' || !estado.perfil?.panel) return;
+  history.replaceState(null, '', location.pathname);
+  abrirPanel();
+}
 
 $('boton-borrar-cuenta').addEventListener('click', unaVez(async () => {
   mostrarError('error-cuenta', null);
@@ -2550,6 +2594,7 @@ $('elegir-tema').addEventListener('change', (e) => cambiarTema(e.target.value));
 
 function pintarCuenta() {
   const p = estado.perfil;
+  $('cuenta-panel').hidden = !p?.panel;
   $('elegir-moneda').innerHTML = Object.entries(MONEDAS)
     .map(([c, n]) => `<option value="${c}" ${c === p?.moneda ? 'selected' : ''}>${t(n)}</option>`)
     .join('');
@@ -3175,6 +3220,7 @@ pintarIdioma();
       estado.modo = 'real';
       await cargar();
       entrarApp();
+      panelPorLink();
       return volverDePago();
     } catch (err) {
       if (err instanceof ErrorApi && err.status === 401) guardarToken(null);

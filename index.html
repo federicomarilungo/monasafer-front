@@ -521,6 +521,7 @@
         <label class="campo"><span data-t>Idioma</span><select name="idioma" id="elegir-idioma"></select></label>
         <label class="campo"><span data-t>Tema</span><select name="tema" id="elegir-tema"></select></label>
         <button type="button" class="boton" id="cuenta-mejora" data-t>💡 Proponer una mejora</button>
+        <button type="button" class="boton" id="cuenta-panel" hidden>📊 Panel de uso</button>
         <p class="legal"><a href="/terminos.html" data-t>Términos</a> · <a href="/privacidad.html" data-t>Privacidad</a> · <a href="mailto:hola@monasafer.com">hola@monasafer.com</a></p>
         <details class="borrar">
           <summary data-t>Borrar mi cuenta</summary>
@@ -576,6 +577,18 @@
         </div>
       </header>
       <div class="pm-cuerpo"><div id="metricas" class="pm-contenido"></div></div>
+    </dialog>
+
+    <!-- Panel de uso (Fede, 31/12/2026): solo para Fede, ver panel.js -->
+    <dialog autofocus class="pantalla-completa" id="pantalla-panel" aria-labelledby="titulo-panel">
+      <header class="pm-cabecera">
+        <div class="pm-barra">
+          <button type="button" class="flecha" data-cerrar aria-label="Volver">‹</button>
+          <h2 id="titulo-panel">Panel de uso</h2>
+          <button type="button" class="boton chico pn-recargar" id="recargar-panel" aria-label="Actualizar">↻</button>
+        </div>
+      </header>
+      <div class="pm-cuerpo"><div id="panel" class="pm-contenido"></div></div>
     </dialog>
 
     <!-- Chat con Mona (S3, S4) -->

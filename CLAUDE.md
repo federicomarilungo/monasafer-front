@@ -28,3 +28,6 @@ proyecto en `proyecto/`: empezá por ahí.
    sale de una reserva; pagar, usar y sumar un ingreso preguntan la cuenta con `elegirOrigen`,
    con la que nombró la persona marcada). Cada mensaje a `/asistente` lleva `estado`
    (`src/estado-mona.js`): los números de la pantalla, para que conteste preguntas sin calcular.
+9. **Panel de uso** (Fede, 31/12/2026): `src/panel.js` pinta `GET /panel` en `#pantalla-panel`.
+   Solo para Fede: el botón de ⚙️ aparece si el perfil trae `panel`, y `monasafer.com/#panel`
+   lo abre directo. Va solo en castellano (no pasa por `t()`).

@@ -1107,3 +1107,37 @@ button.linea-gastado:active { transform: scale(0.97); }
 .rm-categorias details:not([open]) summary span::after { content: ' ▾'; color: var(--suave); }
 .rm-categorias .rm-lista { margin: 8px 0 6px 12px; padding-left: 10px; border-left: 3px solid var(--banana); }
 .rm-categorias summary > i[class^='c-'] { background: var(--cat); }
+
+/* ---- Panel de uso (Fede, 31/12/2026): solo para Fede, ver panel.js ---- */
+.pn-recargar { margin-left: auto; font-size: 1.1rem; }
+.pn-hero span { opacity: 0.95; }
+#panel h4 { margin: 0; }
+.pn-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.pn-dato { display: grid; gap: 1px; background: var(--fondo); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.pn-dato b { font-family: 'Baloo 2', sans-serif; font-size: 1.5rem; line-height: 1.1; }
+.pn-dato span { font-weight: 800; font-size: 0.8rem; color: var(--suave); }
+.pn-dato small { font-size: 0.75rem; color: var(--suave); overflow-wrap: anywhere; }
+.pn-barras { display: flex; align-items: flex-end; gap: 2px; height: 64px; padding-bottom: 2px; border-bottom: 2px solid var(--borde); }
+.pn-barras span { flex: 1; min-width: 0; height: max(2px, var(--h)); background: #3b7fc4; border-radius: 4px 4px 0 0; transform-origin: bottom; animation: pn-crecer 0.5s ease-out backwards; }
+.pn-barras span:nth-child(3n) { animation-delay: 0.05s; }
+.pn-barras span:nth-child(3n + 1) { animation-delay: 0.1s; }
+.pn-barras.banana span { background: var(--banana); }
+.pn-barras.selva span { background: var(--selva); }
+.pn-barras.rojo span { background: var(--rojo); }
+@keyframes pn-crecer { from { transform: scaleY(0); } }
+.pn-lista, .pn-personas, .pn-errores ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.pn-lista li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; font-weight: 700; }
+.pn-lista li small { grid-column: 2; text-align: right; color: var(--suave); font-size: 0.75rem; }
+.pn-credito { display: grid; gap: 4px; }
+.pn-credito > div:first-child { display: grid; }
+.pn-credito b { font-family: 'Baloo 2', sans-serif; font-size: 1.8rem; line-height: 1.1; color: var(--selva); }
+.pn-credito span, .pn-credito small { color: var(--suave); font-weight: 700; font-size: 0.8rem; }
+.pn-credito .frasco { margin: 0; height: 12px; }
+.pn-personas li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.pn-personas li > div { display: grid; min-width: 0; }
+.pn-personas small { color: var(--suave); font-size: 0.75rem; overflow-wrap: anywhere; }
+.pn-derecha { text-align: right; flex-shrink: 0; }
+.pn-sello { font-size: 0.7rem; background: var(--banana); color: #2b1d10; border-radius: 99px; padding: 0 6px; font-weight: 800; }
+.pn-errores summary { font-weight: 800; cursor: pointer; }
+.pn-errores li { font-size: 0.85rem; padding: 6px 0; border-bottom: 1px solid var(--borde); overflow-wrap: anywhere; }
+.pn-pie { text-align: center; }
